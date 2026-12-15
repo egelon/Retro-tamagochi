@@ -13,8 +13,8 @@ We judge the architecture on three things for each kind of change: **how many pl
 | New food or simple activity | Kotlin class + list line | **One JSON file** (conditions + effects) |
 | New counter (e.g. "games won") used in an evolution | New `PetState` field + engine code + lambda | **Declare a variable** in the ruleset; use it in an effect and a condition. No code |
 | New game | Kotlin class + list line | Kotlin class + **one catalog line** + `game.json` (menu, sprites, rewards as data) |
-| New mechanic | Edit the monolithic engine; risk breaking classic behaviour | **One rule class**, inserted by id into a ruleset that extends `classic:p1`. The classic ruleset and its conformance tests stay untouched |
-| Rule variants (P2, replica rules, an "easy mode") | Not supported | **A ruleset file** that extends another and overrides lists and numbers |
+| New mechanic | Edit the monolithic engine; risk breaking classic behaviour | **One rule class**, listed by id in a new ruleset file (a copy of `classic-p1.json` with the id added). The classic ruleset and its conformance tests stay untouched |
+| Rule variants (P2, replica rules, an "easy mode") | Not supported | **A ruleset file**: copy an existing one and edit its lists and numbers |
 | Feedback (sound, haptic, notification text) | Spread over UI code | **One `reactions.json`** |
 | Rename or remove a pet | Breaks old saves | `replaces` alias + save migration fixtures; the validator blocks unsafe removals |
 | Confidence after a change | Hand-written tests | **Automatic** validation, previews, golden frames and fuzzing for every item, plus classic conformance vectors |
@@ -101,7 +101,7 @@ flowchart TB
 content/
   rulesets/
     classic-p1.json          rule order + global numbers + declared variables (spec 10 §3, §4.1)
-    p2.json                  "extends": "classic:p1" + overrides (spec 10 §11)
+    p2.json                  complete ruleset for the P2 rules (spec 10 §11)
     replica.json             optional replica-rules mode (spec 10 §11.5)
   pets/
     classic-child/
@@ -247,18 +247,26 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
 ```
 
 ```jsonc
-// content/rulesets/forest-modern.json — a new mechanic without touching classic
+// content/rulesets/forest-modern.json — a new mechanic without touching classic:
+// a full copy of classic-p1.json with three edits (marked ◀)
 {
   "id": "forest:modern",
-  "extends": "classic:p1",
-  "insertMinuteRules": [ { "after": "core:poopTimer", "ids": ["forest:loneliness"] } ],
-  "vars": { "loneliness": { "default": 0, "max": 100, "resetOn": "evolve" } },
-  "globals": { "careCallWindow": 20 }
+  "minuteRules":     ["core:clockGate", "core:egg", "core:dead", "core:sleepFreeze", "core:napTimer",
+                      "core:needTimers", "core:callWindows", "core:poopTimer",
+                      "forest:loneliness",                                                   // ◀ new rule
+                      "core:neglect", "core:sickCounter", "core:evolutionTimer"],
+  "schedulerChecks": ["core:bedtime", "core:death", "core:evolution", "core:poop", "core:sickness",
+                      "core:hunger", "core:happy", "core:discipline", "core:callTimeouts"],
+  "globals": { "careCallWindow": 20, "lightsWindow": 64, "maxPoops": 8 },                  // ◀ 14 → 20
+  "vars": { "gamesWon":   { "default": 0, "max": 9999, "resetOn": "never" },
+            "loneliness": { "default": 0, "max": 100,  "resetOn": "evolve" } },            // ◀ new variable
+  "start": "classic:egg",
+  "activities": "all", "games": "all"
 }
 ```
 
 - Each pet save records its `rulesetId`. Classic players keep exact P1 behaviour; new modes are separate files.
-- `"extends"` with `insert…`, `remove…` and `globals` overrides makes P2 (spec 10 §11.2) and replica rules (spec 10 §11.5) small files, not code forks.
+- **Every ruleset file is complete and self-contained**, like pet files: no inheritance between rulesets. The whole rule order, every number and every variable of a mode can be read in one file. P2 (spec 10 §11.2) and replica rules (spec 10 §11.5) are full copies with their differences edited in, still data and not code forks. The validator rejects missing keys, and a test prints the differences between any ruleset and `classic:p1`, so reviewers can still see what a variant changes.
 - `resetOn` (`never`, `evolve`, `death`) covers rules such as the replicas' "mistakes reset at each evolution".
 
 ### 4.5 Reactions and themes
@@ -278,7 +286,7 @@ Notification texts are Android string keys, so they stay translatable. A theme f
 
 ## 5. The shared vocabulary: conditions, effects, variables
 
-One small, **closed** language is used everywhere data needs logic: evolution rows, `refuseIf`, game rewards, activity effects and ruleset overrides. Learning it once covers every kind of content.
+One small, **closed** language is used everywhere data needs logic: evolution rows, `refuseIf`, game rewards, activity effects and ruleset variables. Learning it once covers every kind of content.
 
 ```mermaid
 classDiagram
@@ -417,7 +425,7 @@ interface MiniGame<G> {                      // pure state machine on the 32×16
 flowchart LR
     subgraph MIN["Every awake minute — ruleset.minuteRules, in file order"]
         direction LR
-        R1["core:clockGate"] --> R2["core:egg"] --> R3["core:sleepFreeze"] --> R4["…"] --> R5["forest:loneliness<br/>(inserted by a ruleset)"] --> R6["core:evolutionTimer"]
+        R1["core:clockGate"] --> R2["core:egg"] --> R3["core:sleepFreeze"] --> R4["…"] --> R5["forest:loneliness<br/>(only in forest-modern.json)"] --> R6["core:evolutionTimer"]
     end
     subgraph SCH["Then scheduler passes until quiet — ruleset.schedulerChecks"]
         direction LR
@@ -465,7 +473,7 @@ The runtime is as in revision 2:
 
 | Risk when changing | Built-in protection |
 |---|---|
-| Classic behaviour drifts | `classic:p1` is a frozen transcription, guarded by conformance vectors V1–V17. New behaviour goes into new rulesets (`extends`). |
+| Classic behaviour drifts | `classic:p1` is a frozen transcription, guarded by conformance vectors V1–V17. New behaviour goes into new ruleset files, never into `classic-p1.json`. |
 | Old saves stop loading after a field change | `PetState` is decoded with `ignoreUnknownKeys = true`, `coerceInputValues = true` and default values. A schema change is a `Migration(fromVersion) { json -> json }` on the raw JSON tree. **Golden save fixtures** from every released schema version must load in CI. |
 | A pet is renamed or removed | Ids are permanent. Renaming means adding the old id to the new pet's `"replaces"`. If a save names an id nobody replaces, the pet falls back to its ruleset's default for that stage and emits `Refused("missing-content")`. The validator fails the build if an id used by a save fixture disappears without a `replaces`. |
 | A variable is renamed or dropped | Variables are declared in the ruleset. Unknown saved variables are kept (they may belong to a newer version), and missing ones get their declared default. |
@@ -520,7 +528,7 @@ These **contract tests** in `:core` iterate over everything loaded, so a new pet
 - **Sprites:** sizes fit the LCD and frame dimensions are consistent per animation.
 - **Golden LCD frames:** every pet × animation and every game's first frames are rendered to text snapshots. A diff appears in review when art or rendering changes.
 - **Games:** random-button fuzzing with fixed seeds must always finish and return a `GameResult`. Rewards are applied to a sample pet and validated.
-- **Rulesets:** every ruleset that `extends` another resolves; the full catch-up stays deterministic and split-invariant (vector V15) for every ruleset, not only classic.
+- **Rulesets:** every ruleset is complete (all keys present, every rule and check id in the catalog), and a readable diff against `classic:p1` is printed for review; the full catch-up stays deterministic and split-invariant (vector V15) for every ruleset, not only classic.
 - **Catalog hygiene:** a warning for code blocks no content uses, and an error for ids used by content but missing from the catalog.
 - **Classic conformance:** spec 10 §12.1 vectors V1–V17 against `classic:p1`.
 
@@ -553,8 +561,8 @@ This revision adds two things that make networked features easier:
 | Add an activity with unusual logic | `CodeActivity` class + `Catalog` line + activity JSON with `"code"` | Yes, one class | Menu, reactions, validation |
 | Add a new kind of evolution condition | `CustomCondition` + `Catalog` line, used as `{ "type": "custom", "id": … }` | Yes, one class | Usable in every content file |
 | Add a game | `MiniGame` class + `Catalog` line + `content/games/<id>/` | Yes, one class | Generic game screen, fuzzing, golden frames, rewards from data |
-| Add a mechanic | `MinuteRule` / `SchedulerCheck` + `Catalog` line + insert its id in a ruleset | Yes, one class | Determinism checks; classic untouched |
-| Add a rules variant (P2, replica, easy) | New ruleset file with `extends` | No | All ruleset checks |
+| Add a mechanic | `MinuteRule` / `SchedulerCheck` + `Catalog` line + its id in a (copied) ruleset file | Yes, one class | Determinism checks; classic untouched |
+| Add a rules variant (P2, replica, easy) | Copy a ruleset file and edit it | No | All ruleset checks |
 | Change sounds, haptics or notifications | `reactions.json` | No | — |
 | Change the look | `themes/<id>.json` | No | Previews |
 | Rename or retire a pet | `replaces` on the successor | No | Save-fixture protection |
@@ -581,7 +589,7 @@ This revision adds two things that make networked features easier:
 | Species as Kotlin tables; evolution extras as lambdas | Pets as self-contained data folders (no inheritance between pets); conditions in the shared vocabulary; `CustomCondition` as escape hatch | Non-programmers can add pets; no rebuild for content; downloadable packs and visiting pets become possible |
 | Activities as Kotlin classes | Activities as data (`effects`), with `CodeActivity` for unusual ones | A new food or toy is a file copy |
 | Game rewards in Kotlin (`reward()`) | Rewards as effects in `game.json` | Game balance and new unlocks change without code |
-| A monolithic engine; "a new mechanic = edit engine lines" | The same spec 10 order, cut into named rule blocks listed in a ruleset file; rulesets `extend` each other | New mechanics and variants don't touch classic, and the order is visible in one file |
+| A monolithic engine; "a new mechanic = edit engine lines" | The same spec 10 order, cut into named rule blocks listed in complete, self-contained ruleset files (no inheritance) | New mechanics and variants don't touch classic, and the order is visible in one file |
 | New counter = new `PetState` field | Declared `vars` with defaults, bounds and reset rules | New progression and unlock ideas need no code or schema change |
 | Feedback in UI code | `reactions.json` | Sound, haptic and notification tweaks are data |
 | PNG sprites converted at build time | Text `.sprite` files (PNG import tool optional) | Readable diffs; hot-reloadable; parsed in pure Kotlin |
