@@ -1,20 +1,20 @@
 # Architecture proposal: retro virtual pet for Wear OS + Android
 
-> **Status:** proposal, 2026-12-15. It builds on `research/10-implementation-spec.md` (the pet simulation) and `research/20–25` (Wear OS platform facts). Section references like "23 §7" point to those files.
+> **Status:** proposal (simplified revision), 2026-12-15. It builds on `research/10-implementation-spec.md` (the pet simulation, "spec 10") and `research/20–25` (Wear OS platform facts). Section references like "23 §7" point to those files. §10 lists what changed from the previous revision and why.
 
-## 1. Goals and the design forces behind them
+## 1. Goals and what each one really needs
 
-| Goal | What it forces |
+| Goal | What it needs — and nothing more |
 |---|---|
-| Easy to add **pets and evolutions** | Pets are **data** (content packs: JSON + sprites). Evolutions are a **graph with conditions**, not `when` branches in code. |
-| Easy to add **games** | A game is a **plugin module** behind a small `MiniGame` interface. It never touches pet state; it returns a `GameResult`. |
-| Easy to add **activities** (feed, clean, medicine, new ones) | An activity is a **plugin** behind a `CareActivity` interface, registered in a registry that also drives the menu. |
-| Easy to add **rules/mechanics** | The per-minute simulation is an **ordered pipeline of `TickRule`s**, mirroring the original firmware's per-minute handler and scheduler (spec 10 §2–3). |
-| **Networking later**, over Bluetooth or Wi-Fi | Every state change is a serialisable **`Command`** applied by a **deterministic engine**. A command from the UI, the phone or a friend's watch goes through the same path. Transports sit behind one `Transport` interface. |
-| Runs on a **watch** that kills apps aggressively | The engine is a **pure function of (state, time, commands)**. Nothing runs in the background: every entry point (app, tile, complication, alarm) loads, **catches up**, saves and schedules one wake-up (23 §7). |
-| Same game on **phone and watch** | All logic lives in **pure-Kotlin core modules** shared by both app shells. The shells hold only UI and platform adapters. |
+| Easy to add **pets and evolutions** | A species is **one entry in a Kotlin table** (parameters, sprites, evolution rows). No engine code changes. |
+| Easy to add **games** | A game is **one class** behind a small `MiniGame` interface, added to a list. It draws on the same 32×16 LCD and never touches pet state. |
+| Easy to add **activities** (feed, clean, medicine, new ones) | An activity is **one class** behind an `Activity` interface, added to a list. The menu is built from that list. |
+| **Networking later** (Bluetooth, Wi-Fi, Data Layer, server) | Three habits kept from day one: every change is a serialisable **`Action`**, the whole pet is one serialisable **`PetState`** snapshot, and the engine is **pure**. No networking code exists until it is needed (§7). |
+| Runs on a **watch** that kills apps aggressively | Nothing runs in the background. Every entry point loads the state, **catches up** on elapsed time, saves, and schedules **one** wake-up (23 §7). |
+| Same game on **phone and watch** | All rules live in one **pure-Kotlin module**. All Android code that both apps need lives in one **shared Android library**. The two app modules are thin. |
+| **Faithful, testable** simulation | The engine is a direct port of spec 10's per-minute handler and event scheduler, tested on the JVM against spec 10's conformance vectors. |
 
-The style is **hexagonal (ports and adapters) plus a plugin registry, with unidirectional data flow (UDF) in the UI**. This is Google's recommended layered architecture (21 §4), with the domain layer made pure Kotlin and extensible.
+The style is Google's layered architecture with unidirectional data flow (21 §4), with the domain layer made pure Kotlin. The rule for abstractions is: **an interface exists only where there are already several implementations** (species, activities, games). Everything else is a concrete class until a second implementation appears.
 
 ---
 
@@ -22,485 +22,403 @@ The style is **hexagonal (ports and adapters) plus a plugin registry, with unidi
 
 ```mermaid
 flowchart TB
-    subgraph APPS["App shells (thin, Android-specific)"]
+    subgraph WEAR[":wear — Wear OS app (thin)"]
         direction LR
-        subgraph WEAR[":wear:app  (Wear OS)"]
-            W_UI["Compose for Wear screens<br/>(LCD view, menus, games)"]
-            W_SURF["Tile · Complication<br/>Ongoing notification"]
-        end
-        subgraph MOB[":mobile:app  (Android phone)"]
-            M_UI["Compose phone screens<br/>(LCD view, pet book, settings)"]
-            M_SURF["Home-screen widget<br/>Notifications"]
-        end
+        W_UI["Compose for Wear screens<br/>ambient mode, rotary, back = C"]
+        W_SURF["Tile · Complication<br/>Alarm receiver · Boot receiver"]
     end
 
-    subgraph PRES["Presentation (shared)"]
-        VM["ViewModels — UDF<br/>UiState via StateFlow, user intents → Commands"]
-        LCD[":ui:lcd — 32×16 framebuffer renderer<br/>(Compose Canvas + bitmap for tiles)"]
-        GUI["Game renderers<br/>(one per MiniGame)"]
-    end
-
-    subgraph CORE["Domain core — pure Kotlin, no Android deps"]
-        CMDBUS["Command gateway<br/>local UI · companion · network peers"]
-        ENGINE["PetEngine<br/>apply(state, Command) / advanceTo(state, now)<br/>→ Transition(state, events, nextWakeAt)"]
-        RULES["Tick-rule pipeline<br/>hunger · happy · poop · sickness ·<br/>sleep · evolution · death (ordered)"]
-        REG["Plugin registry<br/>species · evolution graph · conditions ·<br/>activities · games · rules · message handlers"]
-        PORTS["Ports (interfaces)<br/>Clock · RandomSource · PetRepository ·<br/>WakeScheduler · Notifier · FeedbackPlayer · Transport"]
-    end
-
-    subgraph PLUG["Plugins (one Gradle module each — add, don't modify)"]
+    subgraph MOB[":mobile — Android phone app (thin)"]
         direction LR
-        P_CONTENT[":content:classic<br/>:content:pack-…<br/>species JSON + sprites + evolutions"]
-        P_ACT[":activity:feed · clean ·<br/>medicine · discipline · lights · …"]
-        P_GAME[":game:left-right<br/>:game:higher-lower · …"]
+        M_UI["Compose phone screens"]
+        M_SURF["Alarm receiver<br/>Home-screen widget (optional)"]
     end
 
-    subgraph DATA["Data"]
-        REPO["PetRepository impl<br/>catch-up on every read"]
-        STORE[("Room: snapshot + command log<br/>DataStore: settings")]
+    subgraph SHARED[":shared — Android library used by both apps"]
+        VM["PetViewModel<br/>UiState via StateFlow"]
+        LCDV["LcdScreen<br/>LcdFrame to Compose Canvas or Bitmap"]
+        STORE["PetStore<br/>refresh() and submit(Action)<br/>the only way to read or change the pet"]
+        DS[("DataStore<br/>one PetState snapshot + settings")]
+        ALARM["CallAlarm + notification<br/>one AlarmManager wake-up"]
+        SYNC["PetSync — added later<br/>Wearable Data Layer"]
     end
 
-    subgraph NET["Networking (optional, layered)"]
-        SYNC["SyncService<br/>owner ↔ replica, ownership hand-off"]
-        SOCIAL["SocialService (future)<br/>visits · gifts · 2-player games"]
-        PROTO[":net:protocol<br/>Envelope · versioned messages · codec · handshake"]
-        TAPI[":net:api — Transport / PeerSession / Discovery"]
-        subgraph TR["Transport adapters"]
-            direction LR
-            T_DL["Wearable Data Layer<br/>(watch ↔ own phone)"]
-            T_BLE["BLE GATT<br/>(device ↔ device nearby)"]
-            T_LAN["Wi-Fi LAN<br/>(NSD + sockets)"]
-            T_CLOUD["Cloud relay<br/>(HTTPS / WebSocket)"]
-        end
-    end
-
-    subgraph ADAPT["Platform adapters (in app shells)"]
-        direction LR
-        A_WAKE["AlarmManager / WorkManager<br/>→ WakeScheduler"]
-        A_NOTIF["Notifications · haptics · sound<br/>→ Notifier / FeedbackPlayer"]
-        A_CLOCK["System clock → Clock"]
+    subgraph CORE[":core — pure Kotlin, no Android"]
+        ENGINE["PetEngine<br/>advanceTo · apply · nextCallAt"]
+        MODEL["PetState · Action · PetEvent<br/>serialisable values"]
+        CONTENT["Content — plain Kotlin lists<br/>species and evolutions · activities · games"]
+        LCDF["LCD renderer<br/>state and sprites to a 32×16 LcdFrame"]
     end
 
     W_UI --> VM
     M_UI --> VM
-    W_SURF --> REPO
-    M_SURF --> REPO
-    VM --> LCD
-    VM --> GUI
-    VM -- "Commands" --> CMDBUS
-    VM -- "observe state" --> REPO
-    CMDBUS --> ENGINE
-    ENGINE --> RULES
-    ENGINE --> REG
-    RULES --> REG
-    ENGINE -. "uses" .-> PORTS
-    P_CONTENT -- "register()" --> REG
-    P_ACT -- "register()" --> REG
-    P_GAME -- "register()" --> REG
-    P_GAME -. "renderer" .-> GUI
-    REPO --> ENGINE
-    REPO --> STORE
-    REPO -. "implements" .-> PORTS
-    ADAPT -. "implement" .-> PORTS
-    SYNC -- "remote Commands" --> CMDBUS
-    SOCIAL -- "remote Commands" --> CMDBUS
-    REPO -- "state changes" --> SYNC
-    SYNC --> PROTO
-    SOCIAL --> PROTO
-    PROTO --> TAPI
-    TAPI --> T_DL
-    TAPI --> T_BLE
-    TAPI --> T_LAN
-    TAPI --> T_CLOUD
+    W_UI --> LCDV
+    M_UI --> LCDV
+    W_SURF --> STORE
+    M_SURF --> STORE
+    W_SURF --> LCDV
+    VM --> STORE
+    VM --> LCDF
+    STORE --> DS
+    STORE --> ALARM
+    STORE --> ENGINE
+    ENGINE --> MODEL
+    ENGINE --> CONTENT
+    LCDF --> CONTENT
+    SYNC -. "remote Actions (later)" .-> STORE
+    STORE -. "snapshots (later)" .-> SYNC
 ```
 
-**Dependency rule:** arrows point inward. App shells depend on presentation, data, net and plugins. All of those depend on the core. **The core depends on nothing** (Kotlin stdlib, coroutines and kotlinx.serialization only). Plugins depend only on `:core:api`, never on each other or on Android, except game *renderers* (see §4.3).
+**Dependency rule:** `:wear` and `:mobile` depend on `:shared`; `:shared` depends on `:core`; **`:core` depends on nothing** except the Kotlin stdlib and kotlinx.serialization.
 
 ---
 
-## 3. Gradle modules
+## 3. Gradle modules: four
 
 ```
-:core:model          Pure data: PetState, Command, DomainEvent, ContentId, Stage, Stats…
-:core:api            Extension interfaces: Plugin, Registrar, CareActivity, MiniGame, TickRule,
-                     ConditionType, MessageHandler; and the ports (Clock, RandomSource, …)
-:core:engine         PetEngine, rule pipeline, scheduler, catch-up, evolution resolver, registry impl
-:core:testing        Fakes (FakeClock, SeededRandom, InMemoryRepo, LoopbackTransport) + conformance vectors
+:core      Pure Kotlin/JVM. Packages:
+             model    PetState, Action, PetEvent, SlotParams
+             engine   PetEngine: minute tick, scheduler, catch-up (spec 10 §3)
+             content  Species tables, evolution rows, activities, games, the Content lists
+             lcd      Sprites + frame composition → LcdFrame (spec 10 §9.1)
+           Tests (same module): conformance vectors, content validation, game tests
 
-:content:classic     The P1-style rule set and species (our own names/art), as JSON + PNG
-:content:<pack>      Each additional pet pack
-:activity:<name>     feed, clean, medicine, discipline, lights, … (one module each, or one "care" bundle)
-:game:<name>         left-right, higher-lower, … logic (pure Kotlin)
-:game:<name>:ui      Compose renderer for that game (Android library module)
+:shared    Android library. PetStore (DataStore), CallAlarm + notifications, PetViewModel,
+           LcdScreen composable and LcdFrame → Bitmap (for tiles). Later: PetSync.
+           Uses only Compose foundation/ui, so it works under both Wear and phone Material.
 
-:data                Room + DataStore implementation of PetRepository and the command log
-:ui:lcd              Shared LCD framebuffer → Compose Canvas / Bitmap (also used by tiles)
-:ui:design           Theme, icons, shared Compose pieces (phone + watch variants)
-
-:net:protocol        Envelope, message catalogue, versioning, codec (kotlinx.serialization + CBOR/ProtoBuf)
-:net:api             Transport, PeerSession, Discovery, TransportCapabilities
-:net:datalayer       Wearable Data Layer adapter (watch ↔ paired phone; 25 §2)
-:net:ble             BLE GATT adapter (nearby devices, watch ↔ watch)       — later
-:net:lan             Wi-Fi LAN adapter (NSD discovery + TCP/WebSocket)       — later
-:net:cloud           Server relay adapter                                    — later
-:feature:sync        SyncService (owner/replica replication of a pet)
-:feature:social      Visits, gifts, 2-player games                           — later
-
-:wear:app            Activity, Tile, Complication, ambient handling, Android adapters
-:mobile:app          Phone UI, widget, Android adapters
+:wear      Activity, Wear screens and navigation, Tile, Complication, ambient handling, receivers
+:mobile    Phone screens, receivers, optional widget
 ```
 
-The `:core:*`, `:content:*`, `:activity:*`, `:game:<name>` and `:net:protocol` modules are **plain Kotlin/JVM modules**. They can be unit-tested on the JVM in milliseconds, and they could later become Kotlin Multiplatform modules (for an iOS or desktop build) without being redesigned.
+Packages give the internal structure; Gradle modules are added only when one of them pays for itself (build time, or a dependency that must be kept out of the watch APK). This is the layout of 21 §3 with `engine`+`model` merged into `:core` and `data`+`sync` merged into `:shared`.
+
+`:core` runs on the JVM in milliseconds and could become a Kotlin Multiplatform module later without redesign.
 
 ---
 
-## 4. Extension points
-
-There is a single plugin contract. Every module that adds something exposes one `Plugin` object:
+## 4. Extension points: three interfaces and one list file
 
 ```kotlin
-// :core:api
-interface Plugin {
-    val id: String                                   // "game.left-right"
-    val requires: Set<String> get() = emptySet()     // other plugin ids it builds on
-    fun register(r: Registrar)
-}
-
-interface Registrar {
-    fun species(def: SpeciesDef)
-    fun evolutionEdges(edges: List<EvolutionEdge>)
-    fun condition(type: ConditionType)               // new kinds of evolution/unlock conditions
-    fun activity(a: CareActivity)
-    fun game(g: MiniGame<*, *>)
-    fun tickRule(rule: TickRule)
-    fun messageHandler(h: MessageHandler)            // networking features
-    fun migration(m: StateMigration)                 // for plugin-owned state
-}
+// :core — content/Content.kt   ← the one file you touch to add something
+val gameContent = Content(
+    species    = ClassicSpecies.all,                     // + ForestSpecies.all
+    activities = listOf(Meal, Snack, Lights, Medicine, Flush, Discipline),
+    games      = listOf(LeftRight),                      // + HigherLower
+)
 ```
-
-The app shells collect plugins with a Hilt multibinding (`@IntoSet Plugin`). Adding a feature therefore means **adding a module and one binding line**. No existing code changes.
 
 ```mermaid
 classDiagram
     direction LR
-    class Plugin {
-        <<interface>>
+    class Content {
+        +species: List~Species~
+        +activities: List~Activity~
+        +games: List~MiniGame~
+    }
+    class Species {
         +id: String
-        +register(r: Registrar)
-    }
-    class Registrar {
-        <<interface>>
-        +species(SpeciesDef)
-        +evolutionEdges(List~EvolutionEdge~)
-        +condition(ConditionType)
-        +activity(CareActivity)
-        +game(MiniGame)
-        +tickRule(TickRule)
-        +messageHandler(MessageHandler)
-    }
-    class SpeciesDef {
-        +id: ContentId
         +stage: Stage
-        +params: SpeciesParams
-        +sprites: SpriteSheetRef
+        +params: SlotParams
+        +sprites: SpriteSet
+        +evolvesTo: List~Evolution~
     }
-    class EvolutionEdge {
-        +from: ContentId
-        +to: ContentId
-        +priority: Int
-        +whenAll: List~Condition~
+    class Evolution {
+        +to: String
+        +minCareMistakes: Int
+        +minDisciplineMistakes: Int
+        +extra(pet): Boolean
     }
-    class ConditionType {
+    class Activity {
         <<interface>>
         +id: String
-        +evaluate(state, args): Boolean
-    }
-    class CareActivity {
-        <<interface>>
-        +id: ContentId
         +menu: MenuEntry
-        +availability(state): Availability
-        +perform(state, params, ctx): PetState
+        +perform(pet): Step
     }
-    class MiniGame~S, I~ {
-        <<interface>>
-        +id: ContentId
-        +players: IntRange
-        +start(seed, pet): S
-        +onInput(s, player, input): S
-        +onTick(s): S
-        +result(s): GameResult?
-    }
-    class TickRule {
+    class MiniGame {
         <<interface>>
         +id: String
-        +order: Int
-        +onMinute(state, ctx): PetState
+        +start(pet): G
+        +onButton(g, button): G
+        +onTick(g): G
+        +frame(g): LcdFrame
+        +result(g): GameResult
+        +reward(pet, result): PetState
     }
-    class MessageHandler {
-        <<interface>>
-        +type: String
-        +handle(envelope, ctx)
+    class PetEngine {
+        +advanceTo(state, now): Step
+        +apply(state, action, now): Step
+        +nextCallAt(state, now): Long
     }
-    class PluginRegistry {
-        +species(id): SpeciesDef
-        +evolutionsFrom(id): List~EvolutionEdge~
-        +activities(): List~CareActivity~
-        +games(): List~MiniGame~
-        +rulesInOrder(): List~TickRule~
-    }
-    Plugin ..> Registrar : calls
-    Registrar <|.. PluginRegistry
-    Registrar ..> SpeciesDef
-    Registrar ..> EvolutionEdge
-    Registrar ..> ConditionType
-    Registrar ..> CareActivity
-    Registrar ..> MiniGame
-    Registrar ..> TickRule
-    Registrar ..> MessageHandler
-    EvolutionEdge ..> ConditionType : conditions reference by id
+    Content o-- Species
+    Content o-- Activity
+    Content o-- MiniGame
+    Species o-- Evolution
+    PetEngine ..> Content : looks up by id
 ```
 
-### 4.1 Adding a pet or evolution: data only
+IDs are stable strings with a pack prefix (`classic:child`, `forest:mossling`). They are what gets saved and, later, sent over the network, so they must never be renamed.
 
-A content pack is a folder of JSON and sprite sheets plus a tiny `Plugin` that loads it. IDs are **namespaced strings** (`classic:kuchi`, `forest:mossling`). This keeps packs from colliding and lets network peers name things unambiguously.
-
-```json
-{
-  "id": "forest:mossling",
-  "stage": "CHILD",
-  "sprites": "forest/mossling.png",
-  "params": { "hungerEveryMin": 50, "happyEveryMin": 60, "poopEveryMin": 180,
-              "sicknessMin": 990, "evolveAfterMin": 1380, "medicineDoses": 2, "baseWeight": 10 },
-  "evolutions": [
-    { "to": "forest:thornback", "priority": 10,
-      "when": [ { "type": "core.careMistakes", "max": 2 },
-                { "type": "core.disciplineMistakes", "max": 1 } ] },
-    { "to": "forest:mudlump", "priority": 0, "when": [] }
-  ]
-}
-```
-
-- The **evolution resolver** in the engine walks a species' edges by priority and takes the first edge whose conditions all pass. This is a generalised version of the firmware's growth-chart scan (spec 10).
-- A pack can add **edges into another pack's species**: `"from": "classic:kuchi", "to": "forest:elder"`. Cross-pack evolutions therefore need no code.
-- A new *kind* of condition, such as "won 10 games", "visited a friend" or "it is night", is a `ConditionType` registered by any plugin. JSON then refers to it by `type`.
-- The P1 timing constants become `params` per species, which keeps spec 10's "data-drive everything per character" rule.
-
-### 4.2 Adding an activity
+### 4.1 Adding a pet or an evolution: one table entry
 
 ```kotlin
-class FeedSnack : CareActivity {
-    override val id = ContentId("core:snack")
-    override val menu = MenuEntry(icon = "food", group = "food", order = 1)
-    override fun availability(s: PetState) =
-        if (s.isAsleep) Availability.Refused("asleep") else Availability.Enabled
-    override fun perform(s: PetState, p: Params, ctx: ActivityContext): PetState =
-        s.copy(stats = s.stats.addHappy(4).addWeight(2))
-            .also { ctx.emit(DomainEvent.Animation("eat-snack")) }
+val Mossling = Species(
+    id = "forest:mossling", stage = Stage.CHILD,
+    params = SlotParams(wakeHour = 9, sleepHour = 20, hungerInterval = 50, happyInterval = 60, /* … spec 10 §4.2 */),
+    sprites = ForestSprites.mossling,
+    evolvesTo = listOf(                                   // scanned top to bottom, first match wins
+        Evolution(to = "forest:mudlump",   minCareMistakes = 3),
+        Evolution(to = "forest:nightling", extra = { it.gamesWon >= 10 }),   // any new kind of condition
+        Evolution(to = "forest:thornback"),               // fallback row
+    ),
+)
+```
+
+- This is spec 10 §5.2's growth chart (rows scanned worst → best on care and discipline mistakes), generalised with an optional `extra` predicate. A new kind of condition is a lambda, not a registered type.
+- Timing constants are `SlotParams` per species (spec 10 §4.2). The pet keeps a **live copy** in its state, as the spec's persistence rule requires.
+- Cross-pack evolutions need no mechanism: a row's `to` may name any species id.
+- Sprites are 1-bit PNG sheets converted at build time to packed row bit-masks (spec 10 §9.6).
+
+### 4.2 Adding an activity: one class
+
+```kotlin
+object Snack : Activity {
+    override val id = "classic:snack"
+    override val menu = MenuEntry(icon = Icon.FOOD, group = "food", order = 1)
+    override fun perform(pet: PetState): Step =           // spec 10 §6.5: never refused (sketch: omits the sickness-counter −1 and call clearing)
+        Step(pet.copy(happy = minOf(15, pet.happy + 4), weight = pet.weight + 2, lastFedSnack = true),
+             events = listOf(PetEvent.Animation("eat-snack")))
 }
 ```
 
-- The menu is **built from the registry**: icons, grouping and order come from `MenuEntry`. A new activity shows up on the watch and the phone automatically.
-- Activities emit `DomainEvent`s (animation, sound, haptic cue). They never call Android directly, so they stay testable and **replayable on another device**.
+- `perform` is a pure function. A refusal is just a `Step` with a `PetEvent.Refused` (and, where the firmware does so, a small state change).
+- The care menu on watch and phone is **generated from `gameContent.activities`** (`MenuEntry` gives icon, grouping and order), so a new activity appears on both without UI work.
 
-### 4.3 Adding a game
+### 4.3 Adding a game: one class, no UI module
 
-The **logic and the UI are separate modules**:
+A game is a pure state machine that **draws its own `LcdFrame`s** and takes the toy's logical buttons (A, B, C) as input — exactly like the original, where games ran on the same 32×16 display (spec 10 §7).
 
-- `:game:left-right` implements `MiniGame<S, I>` as a pure, **deterministic state machine**. Given the same seed and the same inputs, it always produces the same result.
-- `:game:left-right:ui` provides a Compose renderer and maps taps, rotary input or the Back key to `I`. Use round-screen rules from 24.
+- One generic `GameScreen` in each app shows the LCD and maps touch to buttons (two large tap zones = A/B, system back = C; 24 R2). A new game needs **no Compose code**.
+- When the game ends, the ViewModel submits `Action.GameFinished(gameId, result)`. The engine calls that game's `reward(pet, result)` (P1: weight −1, and happy +4 at ≥ 3 wins; spec 10 §7.1).
+- The game reads the pet's `rng` counter and game threshold at `start`, so vector V11 (spec 10 §12.1) is a plain unit test.
+- If a future game truly needs custom touch UI, the app can keep an optional `Map<gameId, Composable>` override next to the generic screen. Not built until needed.
 
-When the game ends, the ViewModel sends `Command.GameFinished(gameId, result, seed, inputs)`. The **engine** applies the rewards, which are defined per game in data (for example "≥3 wins → +1 happy heart, always −1 weight"). Because the game is deterministic, this design also gives us:
+### 4.4 Adding a mechanic: edit the engine
 
-- **anti-cheat / verification**: the owner device can replay `seed + inputs` and get the same result;
-- **2-player games later**: lockstep over any transport, exchanging only inputs; `players: IntRange` declares support;
-- **golden tests** of game feel.
-
-### 4.4 Adding a mechanic
-
-New mechanics are a new `TickRule` with an `order`. Examples: a "loneliness" stat, weather, or a "friendship" decay. Plugin-owned state lives in `PetState.ext["plugin.id"]`, a namespaced map of serialisable values. **The core `PetState` schema therefore never changes for a plugin's sake.** `StateMigration` upgrades a plugin's slice when its format changes.
+The per-minute handler and scheduler have a **fixed order** that spec 10 §0 says must not be rearranged. So a new mechanic (a "loneliness" stat, weather) is a normal code change: add a field with a default value to `PetState`, add lines to the engine, and let the conformance vectors prove that classic behaviour is unchanged. There is deliberately no rule-plugin pipeline.
 
 ---
 
 ## 5. The core engine
 
 ```kotlin
+@Serializable
 data class PetState(
     val schemaVersion: Int,
-    val petId: PetId,
-    val owner: DeviceId,            // the authoritative device (see §7)
-    val species: ContentId,
-    val stage: Stage,
-    val stats: Stats,               // hunger, happy, discipline, weight… (spec 10 §2)
-    val counters: Counters,         // per-minute countdowns, CM/DM, pending event slot
-    val sim: SimClock,              // last processed minute, awake/asleep, lights
-    val ext: Map<String, JsonElement>,
-    val lastSeq: Long,              // last applied command sequence number
+    val species: String,                 // "classic:child"
+    val params: SlotParams,              // live copy (spec 10 §4.2)
+    /* stats, countdowns, call counters, pending event slot, rng, clock offset: spec 10 §2 */
+    val lastProcessedEpochMs: Long,
 )
 
-sealed interface Command {
-    val id: CommandId; val origin: DeviceId; val issuedAt: Instant
-    data class PerformActivity(…, val activity: ContentId, val params: Params) : Command
-    data class GameFinished(…, val game: ContentId, val seed: Long, val inputs: List<Any>, val result: GameResult) : Command
-    data class Rename(…, val name: String) : Command
-    data class TransferOwnership(…, val to: DeviceId) : Command
-    // Deliberately few types: new features are new *activities*, not new Command subclasses.
+@Serializable
+sealed interface Action {
+    val id: String                       // UUID; makes re-delivery harmless
+    data class Do(override val id: String, val activity: String) : Action
+    data class GameFinished(override val id: String, val game: String, val result: GameResult) : Action
+    data class SetClock(override val id: String, val minuteOfDay: Int) : Action
+    data class NewEgg(override val id: String) : Action
+    // Deliberately few: a new feature is usually a new Activity, not a new Action.
 }
 
-data class Transition(val state: PetState, val events: List<DomainEvent>, val nextWakeAt: Instant?)
+data class Step(val state: PetState, val events: List<PetEvent>)
 
-class PetEngine(private val registry: PluginRegistry, private val rng: RandomSource) {
-    fun advanceTo(state: PetState, now: Instant): Transition   // replays awake minutes in order
-    fun apply(state: PetState, cmd: Command, now: Instant): Transition  // advanceTo(now) first, then the command
+class PetEngine(private val content: Content) {
+    fun advanceTo(state: PetState, now: Long): Step              // catch-up, minute by minute (spec 10 §3.6)
+    fun apply(state: PetState, action: Action, now: Long): Step  // advanceTo(now), then the action
+    fun nextCallAt(state: PetState, now: Long): Long?            // forward-simulate a copy, no input
 }
 ```
 
-- **Determinism.** Time comes only from the `now` argument (via the `Clock` port) and randomness only from `RandomSource` seeded from the state. The same inputs always give the same state, which makes catch-up, tests and network replication trivial.
-- **Catch-up.** `advanceTo` runs the tick-rule pipeline once per elapsed awake minute, stops at death, and caps very long absences sensibly (spec 10's offline catch-up). The repository calls it on **every read**, so the app, tile and complication always show current state without a background process (23 §7).
-- **One wake-up.** `nextWakeAt` is the time of the next user-visible event, such as an attention call, evolution or bedtime. The shell schedules exactly one alarm for it (an exact alarm for care calls if the user granted `SCHEDULE_EXACT_ALARM`, otherwise WorkManager; 23 §5).
-- **Events out.** `DomainEvent`s (Called, Evolved, Pooped, Died, Animation, Sound) go to the notifier, haptics, sync and the UI. The engine never performs side effects itself.
+- **Faithful.** `advanceTo` is spec 10's `catchUp`: per elapsed minute, the per-minute update (§3.2) and then the single-slot event scheduler until quiescent (§3.3, §3.6). The live foreground loop calls the same function.
+- **Deterministic.** Time enters only through the `now` argument. Randomness is the spec's 4-bit `rng` counter, stored in the state. There is no `Clock` or `Random` interface to fake: tests pass numbers.
+- **Catch-up.** Split invariance (`advanceTo(a)` then `advanceTo(b)` equals `advanceTo(b)`, vector V15) is what makes "catch up at every entry point" safe.
+- **One wake-up.** `nextCallAt` finds the next attention call by simulating a copy forward without input (spec 10 §3.6, 23 §7.3). The same trick produces the tile's timeline (23 §7.4).
+- **Events out.** `PetEvent`s (Called, Evolved, Died, Refused, Animation, Sound) are returned, never performed. The caller decides: the UI animates them, the alarm receiver turns `Called` into a notification.
 
 ---
 
-## 6. Runtime flows
+## 6. Runtime: one store, one flow for every entry point
+
+```kotlin
+// :shared
+class PetStore(private val data: DataStore<PetState>, private val engine: PetEngine, private val alarm: CallAlarm) {
+    val pet: Flow<PetState> = data.data
+    suspend fun refresh(): Step = change { engine.advanceTo(it, now()) }
+    suspend fun submit(action: Action): Step = change { engine.apply(it, action, now()) }
+    // change { } = data.updateData (atomic: one writer at a time) + alarm.schedule(engine.nextCallAt(...))
+}
+```
+
+`PetStore` is a concrete class created once per process in the `Application` (a hand-written `AppGraph` object; no DI framework yet). The Activity, Tile, Complication and receivers all use that one instance, and `DataStore.updateData` serialises their writes (23 §7.4).
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor U as User
-    participant UI as Wear UI (Compose)
+    participant UI as Screen (watch or phone)
     participant VM as PetViewModel
-    participant R as PetRepository
+    participant S as PetStore
     participant E as PetEngine (pure)
-    participant DB as Room (snapshot + log)
-    participant P as Platform adapters
-    participant S as SyncService
+    participant D as DataStore
+    participant A as CallAlarm
 
-    Note over UI,DB: App, tile, complication or alarm wakes — no background process exists
+    Note over UI,A: Any entry point — app, tile, complication, alarm — no background process exists
     UI->>VM: screen opened
-    VM->>R: observe(petId)
-    R->>DB: load snapshot
-    R->>E: advanceTo(state, now)
-    E-->>R: Transition(state', events, nextWakeAt)
-    R->>DB: save snapshot
-    R-->>VM: StateFlow<PetState>
-    VM-->>UI: UiState (framebuffer, menu from registry)
+    VM->>S: refresh()
+    S->>D: load snapshot
+    S->>E: advanceTo(state, now)
+    E-->>S: Step(state, events)
+    S->>D: save snapshot
+    S->>E: nextCallAt(state, now)
+    S->>A: schedule the one wake-up
+    S-->>VM: state + events
+    VM-->>UI: UiState (LcdFrame, menu from Content)
 
-    U->>UI: tap "Feed → Snack"
-    UI->>VM: intent Feed(snack)
-    VM->>R: submit(Command.PerformActivity)
-    R->>E: apply(state, cmd, now)
-    E-->>R: Transition(state'', [Animation, Sound], nextWakeAt)
-    R->>DB: append command + save snapshot (one transaction)
-    R->>P: schedule(nextWakeAt) · play feedback
-    R-->>S: committed(cmd, state'')
-    S-)S: replicate to peers if any (async, best-effort)
+    U->>UI: tap Food, then Snack
+    UI->>VM: onActivity("classic:snack")
+    VM->>S: submit(Action.Do)
+    S->>E: apply(state, action, now)
+    E-->>S: Step(state, events)
+    S->>D: save snapshot
+    S->>A: reschedule
+    S-->>VM: state + events
+    VM-->>UI: play animation, haptic
 ```
+
+| Entry point | What it does |
+|---|---|
+| Activity visible | `refresh()`, then again at each minute rollover while visible. Animation only while interactive; one static frame per ambient tick (23 §4, §7.2). |
+| Tile / Complication | `refresh()`, then a forward-simulated timeline; request an update after each player action (23 §7.4). |
+| Alarm receiver | `refresh()`, post the "call" notification for a `Called` event. The store has already scheduled the next alarm. |
+| Boot receiver | `refresh()` (which reschedules the alarm). |
+
+The wake-up is an exact alarm when the user has granted `SCHEDULE_EXACT_ALARM`, otherwise an inexact `setAndAllowWhileIdle` alarm (23 §5.3, §7.3).
 
 ---
 
-## 7. Networking-ready design
+## 7. Networking: nothing built now, three seams kept open
 
-The networking design is built so that the transport choice can wait. The game logic never knows whether a peer is reached over Bluetooth, Wi-Fi or the internet.
+No networking module, interface or service exists in the first version. What exists instead are three properties that every later networking feature needs, and that are free today:
 
-### 7.1 Layers
+| Seam (already there) | What it becomes later |
+|---|---|
+| **`Action` is a serialisable value with a UUID, and `PetStore.submit` is the only way to change the pet.** | A command from the phone, a friend's watch or a server is decoded into an `Action` and submitted exactly like a button press. The store keeps the last N applied ids, so a re-delivered action is ignored. |
+| **`PetState` is one serialisable, versioned snapshot.** | It is the sync payload: a Data Layer DataItem, a BLE characteristic value, or an HTTP body. A few hundred bytes. |
+| **`PetEngine` is pure and shared.** | The phone runs the same engine on the last snapshot to show the pet "now" without per-minute traffic (23 §7.6, 25 §8.1). Games being pure button-driven state machines makes 2-player lockstep possible by exchanging button inputs only. |
 
-1. **Feature services** (`SyncService`, `SocialService`, game sessions) speak in **domain messages**: "here is a command", "here is my snapshot", "start game X with seed Y", "send gift".
-2. **`:net:protocol`** wraps each message in a versioned **`Envelope`**, encodes it compactly (CBOR or ProtoBuf via kotlinx.serialization), and runs a **handshake** that exchanges protocol version, app version, device id and **installed content packs and plugins**. Peers then degrade gracefully: if a friend's pet is `forest:mossling` and we do not have that pack, we show a placeholder sprite.
-3. **`:net:api`** is one small interface, implemented once per transport:
+### 7.1 First step when wanted: watch ↔ own phone (Data Layer)
 
-```kotlin
-interface Transport {
-    val kind: TransportKind                       // DATA_LAYER, BLE, LAN, CLOUD
-    val capabilities: TransportCapabilities       // reliable? ordered? maxPayload, typicalLatency, needsPairing
-    fun discover(): Flow<Set<Peer>>
-    suspend fun open(peer: Peer): PeerSession
-}
-interface PeerSession {
-    val peer: Peer
-    val incoming: Flow<Envelope>
-    suspend fun send(e: Envelope)
-    suspend fun close()
-}
-data class Envelope(val v: Int, val type: String, val from: DeviceId, val seq: Long, val payload: ByteArray)
-```
-
-4. A **`TransportRouter`** picks a transport per peer and message by capability: the Data Layer for our own paired phone, BLE for someone nearby, LAN or cloud otherwise. It fails over when one drops.
-
-### 7.2 Transport candidates
-
-| Transport | Use | Notes |
-|---|---|---|
-| **Wearable Data Layer** | Watch ↔ the user's own phone | The only official watch–phone channel. It needs the same applicationId and signing key. DataItems sync state (≤100 KB, may be delayed unless urgent); messages carry commands (25 §2). Google picks Bluetooth or Wi-Fi underneath. |
-| **BLE (GATT)** | Watch ↔ watch / phone ↔ phone nearby ("visits", 2-player games) | Works on Wear OS and phones, needs Bluetooth runtime permissions. The low bandwidth suits the tiny messages (inputs, commands). |
-| **Wi-Fi LAN** | Devices on the same network | NSD/mDNS discovery plus TCP or WebSocket. Higher bandwidth, costlier on watch battery (23 §5). |
-| **Cloud relay** | Friends far away, cross-account | Needs a server and accounts; keep it last. |
-| *Nearby Connections* | *Possible alternative to BLE + Wi-Fi Direct* | **Not covered by our research; its Wear OS support must be verified before relying on it.** |
-
-### 7.3 Replication model
-
-- **One owner per pet.** The owning device runs the authoritative engine. Other devices are **replicas**, for example the phone mirroring the watch pet.
-- A replica that wants to act (for example "feed from the phone") **sends the `Command` to the owner**. The owner applies it, assigns `seq` and broadcasts the result. Replicas also run the same engine, so they can **predict** the result instantly and correct themselves when the owner's result arrives.
-- Each pet keeps an **append-only command log** with monotonic `seq`. Sync means "send me everything after seq N, or a snapshot if that is too far back". Commands carry a unique `CommandId`, so applying one twice is a no-op.
-- **Ownership transfer** ("move my pet to the phone") is itself a command. It allows hand-off when the watch battery is low, or Android-only play.
-- This maps cleanly onto the Data Layer pattern recommended in 25 §8: the watch owns state in a DataItem, and phone commands are producer–consumer items.
+One class, `PetSync`, is added to `:shared`, plus a `WearableListenerService` in `:wear`. It implements the design of 25 §8 as written:
 
 ```mermaid
 flowchart LR
-    subgraph OWNER["Owner device (e.g. watch)"]
-        OE["PetEngine<br/>authoritative"]
-        OL[("Command log<br/>seq 1..N")]
+    subgraph WATCH["Watch — simulates the pet"]
+        WS["PetStore"]
     end
-    subgraph REPLICA["Replica (e.g. phone)"]
-        RE["PetEngine<br/>predictive"]
-        RL[("Mirror log")]
+    subgraph PHONE["Phone — viewer and remote control"]
+        PV["Last snapshot<br/>+ PetEngine projection"]
     end
-    subgraph FRIEND["Friend's device (future)"]
-        FE["Their own pet<br/>(owner of it)"]
-    end
-    REPLICA -- "Command (feed)" --> OWNER
-    OWNER -- "Applied(seq, cmd) / Snapshot" --> REPLICA
-    OE --- OL
-    RE --- RL
-    FRIEND <-- "Visit / Gift / GameInputs<br/>(BLE · LAN · cloud)" --> OWNER
-    OWNER <-- "Data Layer<br/>(paired phone only)" --> REPLICA
+    WS -- "/pet/state — PetState snapshot, on meaningful change" --> PV
+    PV -- "/pet/cmd/uuid — one Action, with expiry" --> WS
+    WS -- "/pet/cmdack — applied ids" --> PV
+    PV -- "/pet/settings" --> WS
 ```
+
+- **Exactly one device simulates a given pet.** The watch does; the phone shows the snapshot projected forward and sends `Action`s. There is nothing to merge, so no command log, sequence numbers or prediction-and-correction are needed.
+- Until this exists, the phone app simply runs the same game on its own local pet. That is also its behaviour when no watch is paired.
+- Moving a pet between devices later is "send the snapshot, then the sender stops simulating". It is not designed in detail here.
+
+### 7.2 Later: other devices (BLE, Wi-Fi LAN, server)
+
+When the first peer feature is built (a visit, a gift, a 2-player game), write it directly against that one transport. **Extract a `PeerLink` interface (send bytes, receive bytes, discover) when the second transport arrives**, with two real implementations to shape it. A handshake that exchanges app version and known content ids belongs to that step; stable string ids already make it possible.
+
+| Transport | Use | Notes |
+|---|---|---|
+| **Wearable Data Layer** | Watch ↔ the user's own phone | The only official watch–phone channel. Needs the same applicationId and signing key (25 §2). |
+| **BLE (GATT)** | Nearby devices | Works on Wear OS and phones; needs Bluetooth runtime permissions. Low bandwidth suits `Action`s and button inputs. |
+| **Wi-Fi LAN** | Devices on the same network | Higher bandwidth, costlier on watch battery (23 §5.7). |
+| **Server** | Friends far away | Needs a backend and accounts; keep it last. |
+| *Nearby Connections* | *Possible alternative to BLE + Wi-Fi* | **Not covered by our research; its Wear OS support must be verified first.** |
 
 ---
 
 ## 8. Platform specifics (watch vs phone)
 
-| Concern | Watch (`:wear:app`) | Phone (`:mobile:app`) |
+| Concern | Watch (`:wear`) | Phone (`:mobile`) |
 |---|---|---|
-| UI | Compose for Wear M3, single Activity, Navigation 3, ambient-aware LCD view (no animation in ambient; 23 §4) | Compose M3, larger LCD view, pet encyclopedia, settings |
-| Glanceable | Tile (ProtoLayout + LCD bitmap) and Complication, both reading `PetRepository` | Home-screen widget (Glance) |
-| Input | Tap-first, rotary optional, `BackHandler` (24) | Touch |
-| Wake-ups | Exact alarm for care calls when the user grants it, else WorkManager | Same adapter |
-| Default role | **Owner** of the pet (standalone app, 25 §1) | Replica / optional companion; can become owner |
+| UI | Compose for Wear M3, single Activity, Navigation 3, ambient-aware LCD (no animation in ambient; 23 §4) | Compose M3, larger LCD, pet book, settings |
+| Glanceable | Tile (ProtoLayout + LCD bitmap) and Complication, both through `PetStore` | Optional home-screen widget |
+| Input | Tap-first, rotary optional, `BackHandler` = C (24 R1–R2) | Touch |
+| Wake-ups | `CallAlarm` from `:shared` | Same class |
+| Role | Standalone; simulates the pet (25 §1, §8) | Standalone game today; viewer and remote for the watch pet once `PetSync` exists |
 
 ---
 
-## 9. Testing strategy (falls out of the design)
+## 9. Testing and build order
 
-- **Engine conformance tests** (JVM, `:core:testing`): run the test vectors from spec 10 against `PetEngine` with `FakeClock` and seeded randomness.
-- **Content validation**: a unit test loads every pack and checks that IDs are unique, evolution targets exist, every condition `type` is registered, and the graph has no dead ends.
-- **Game tests**: replay fixed `seed + inputs` and assert the `GameResult`.
-- **Network tests**: `LoopbackTransport` with injected latency, drop and reorder. Check that the replica converges to the owner's state.
-- **UI**: Roborazzi screenshot tests of LCD frames and Wear screens (22 §5).
+**Tests** (all but the last run on the JVM inside `:core`):
+
+- **Conformance:** spec 10 §12.1 vectors V1–V17 against `PetEngine`, passing `now` values directly.
+- **Content validation:** one test walks `gameContent`: ids unique, every evolution target exists, every non-final species has a fallback row, every sprite is present.
+- **Games:** inject `rng`, feed button presses, assert frames and `GameResult`.
+- **LCD golden frames:** compare `LcdFrame`s as text, no emulator needed.
+- **UI:** Roborazzi screenshots of the Wear screens (22 §5).
+
+**Build order:**
+
+1. `:core` with the classic species, activities and the Left/Right game; all vectors green.
+2. `:shared` + `:wear`: store, LCD, care menu, game screen. Ship standalone.
+3. Tile, complication, alarm and notification.
+4. `:mobile` running the same game (proves the sharing).
+5. More species, activities and games: each is a table entry or a class plus one list line.
+6. `PetSync` over the Data Layer (§7.1); then peer features (§7.2).
 
 ---
 
-## 10. Build order
+## 10. What was simplified and why
 
-1. `:core:model`, `:core:api`, `:core:engine` with the classic rules and `:content:classic`, all tested on the JVM.
-2. `:data`, then `:wear:app` with the LCD renderer, the care activities and one game. Ship this standalone.
-3. Tile and complication; alarms and notifications.
-4. `:net:protocol`, `:net:api` and `:net:datalayer`, then `:feature:sync`, then `:mobile:app` as a companion.
-5. More packs, games and activities, each as a new module.
-6. `:net:ble` / `:net:lan`, then `:feature:social`, then 2-player games.
+Module count: **about 27** in the previous revision (22 entries in its module list, more once every activity and game had its own module, and growing with each addition) → **4**, and it stays 4 as content grows.
+
+| Before | Now | How the functionality is still covered |
+|---|---|---|
+| `:core:model`, `:core:api`, `:core:engine`, `:core:testing` | One `:core` module with packages; tests in its test source set | Same code, same JVM tests. Packages can be split into modules later without changing any class. |
+| One Gradle module per content pack, activity and game, plus `:game:<name>:ui` | Table entries and classes inside `:core`; one generic `GameScreen` | Adding content is still additive: one entry or class plus one line in `Content.kt`. Games draw on the LCD like the original, so they need no UI module. Optional per-game UI override if ever needed (§4.3). |
+| `Plugin` / `Registrar` / `PluginRegistry`, Hilt multibinding, `requires` ordering | Three plain Kotlin lists in `Content` | A list *is* a registry. The compiler checks references; a unit test checks ids and evolution targets. |
+| JSON content packs, a loader, a `ConditionType` registry referenced by string | Kotlin `Species` tables; conditions are a lambda on the evolution row | Same data-driven evolution graph (spec 10 §5.2), with no parser and compile-time checking. If packs must become downloadable data, make the tables `@Serializable` and replace the lambda with a small sealed `Condition` set; the engine does not change. |
+| `TickRule` pipeline with `order`, plugin state in `PetState.ext`, `StateMigration` | The engine is a direct port of spec 10 §3; new mechanics are new fields with defaults plus engine lines | Fidelity is safer (the spec's order is fixed). `schemaVersion` plus default values handle additive changes. |
+| `Transition` with `nextWakeAt`; ports `Clock`, `RandomSource`, `PetRepository`, `WakeScheduler`, `Notifier`, `FeedbackPlayer` | `Step(state, events)`; `now` is a parameter; `rng` lives in the state; `PetStore` and `CallAlarm` are concrete classes | Determinism and testability are unchanged (arguably better: nothing to fake). An interface can be extracted from a concrete class the day a second implementation exists. |
+| Room snapshot + append-only command log + DataStore settings | DataStore only: one snapshot, settings | Exactly one device simulates a pet, so there is nothing to replay or merge. Idempotent remote actions need only a short list of applied ids (25 §8.1). |
+| Owner / replica replication, replica prediction and correction, `seq`, `origin`, `TransferOwnership` | Watch simulates; phone projects the last snapshot with the shared engine | This is the design 25 §8 recommends. Pet hand-off later = send the snapshot. |
+| `:net:protocol`, `:net:api`, `:net:datalayer`, `:net:ble`, `:net:lan`, `:net:cloud`, `:feature:sync`, `:feature:social`, `TransportRouter`, `Envelope`, `MessageHandler` | Nothing now; three seams (§7). Later: one `PetSync` class, then a `PeerLink` interface when a second transport exists | **Migration path:** (1) add `PetSync` in `:shared` — the store, actions and snapshot are untouched; (2) build the first peer feature on one transport; (3) extract `PeerLink` and move networking to its own module if `:shared` grows. No step rewrites the engine, content or UI. |
+| Game `seed + inputs` replay for anti-cheat | Dropped | Speculative. Games remain pure state machines, so replay or lockstep can be added without changing them. |
+| `:data`, `:ui:lcd`, `:ui:design` | One `:shared` Android library | Both apps need all three; there is no consumer that wants only one. |
+| Hilt | A hand-written `AppGraph` | A handful of singletons. Hilt (21 §4) can be introduced later without touching `:core`. |
+
+**Kept on purpose:**
+
+- **Pure, deterministic engine with catch-up and a single wake-up** — required by 23 §7 and by the conformance tests.
+- **`Action` as a serialisable value with an id, and a single `submit` entry point** — the cheapest possible networking seam; removing it would force a rewrite later.
+- **One serialisable, versioned `PetState`** — needed for persistence anyway, and it is the sync payload.
+- **`Activity` and `MiniGame` interfaces** — each already has several implementations, and they are what makes additions one-class changes.
+- **Data-driven species and evolution rows, stable string ids** — required by spec 10 §0 ("data-drive everything per character") and by any future peer that must name a species.
+- **Pure-Kotlin core + shared Android library + two thin apps** — the minimum that shares logic between watch and phone.
 
 ## 11. Decisions to revisit
 
-- **Plugins are compile-time modules**, not downloadable code. That is simpler, safe and Play-compliant. Content packs (JSON + PNG) *could* later be downloaded as data, because they contain no code. New `ConditionType`s or games still need an app update.
-- **Command log size:** compact it (keep a snapshot plus the last N commands) to respect watch storage and memory (23 §8).
-- **Serialisation format:** CBOR or ProtoBuf on the wire, JSON for content packs. Pin the protocol version from day one.
+- **Content is compiled in.** Adding a pet needs an app update. See §10 for the path to downloadable data packs.
+- **Single `:core` module.** Layering inside it (engine must not depend on a specific species or game) is by convention and review, not enforced by Gradle. Split it if that discipline slips or build times grow.
+- **DataStore instead of Room.** There is no queryable history. A pet book needs only a small "species seen" set in the saved data; add Room if real history is wanted.
+- **Generic game screen.** Games are limited to the LCD and three buttons until the override in §4.3 is built.
+- **No DI framework.** Fine at this size; reconsider when the object graph grows.
+- **Wire format.** Pick one kotlinx.serialization format (ProtoBuf or CBOR) for both disk and wire when `PetSync` is built, and keep `schemaVersion` from day one.
