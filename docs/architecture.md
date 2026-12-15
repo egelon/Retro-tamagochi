@@ -146,9 +146,15 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
   "id": "forest:mossling",
   "replaces": [],                       // old ids that should load as this pet (§8)
   "stage": "CHILD",
-  "params": {                           // spec 10 §4.2 record; omitted keys inherit from "base"
-    "base": "classic:child",
-    "hungerInterval": 50, "happyInterval": 60, "sicknessTime": 990, "evolutionTime": 1380
+  "params": {                           // the full spec 10 §4.2 record, every key required
+    "wakeHour": 9, "sleepHour": 20,
+    "hungerInterval": 50, "happyInterval": 60,
+    "sicknessTime": 990, "medicineDoses": 2,
+    "minWeight": 10, "maxWeight": 99,
+    "evolutionTime": 1380,
+    "disciplineCountdown": 6, "initialDiscipline": 0,
+    "gameThreshold": 8, "gameDelayWin": 1, "gameDelayLoss": 1,
+    "bitesPerMeal": 4
   },
   "animations": {                       // frame lists with durations in 36.6 Hz ticks (spec 10 §9.3)
     "idle":  { "frames": ["idle.sprite#0", "idle.sprite#1"], "ticks": 18 },
@@ -164,7 +170,7 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
 }
 ```
 
-- **Params inherit.** `"base"` copies another pet's spec 10 §4.2 record, so a variant pet lists only what differs. The pet keeps a **live copy** of its params in its state, as spec 10 §4.2 requires.
+- **Every pet file is complete and self-contained.** There is no inheritance between pets: all the numbers are in the pet's own file, so you can read and change one pet without looking anywhere else. To make a variant, copy a folder and edit it. The validator rejects files with missing or unknown keys. The pet keeps a **live copy** of its params in its state, as spec 10 §4.2 requires.
 - **Cross-pack evolutions** need no mechanism: a `to` may name any pet id. Adding a new branch to an existing pet is a one-line edit of that pet's file.
 - **Sprites are text.** A `.sprite` file is ASCII art: `#` is a dark dot, `.` a light one, and frames are separated by a blank line. 1-bit sprites up to 16×16 (spec 10 §9.1) are easy to read, diff in pull requests, and parse in pure Kotlin with no image decoding. A small optional tool converts PNG to `.sprite` for artists who prefer an editor.
 
@@ -572,7 +578,7 @@ This revision adds two things that make networked features easier:
 
 | Revision 2 | Now | Why it makes adding and changing easier |
 |---|---|---|
-| Species as Kotlin tables; evolution extras as lambdas | Pets as data folders; conditions in the shared vocabulary; `CustomCondition` as escape hatch | Non-programmers can add pets; no rebuild for content; downloadable packs and visiting pets become possible |
+| Species as Kotlin tables; evolution extras as lambdas | Pets as self-contained data folders (no inheritance between pets); conditions in the shared vocabulary; `CustomCondition` as escape hatch | Non-programmers can add pets; no rebuild for content; downloadable packs and visiting pets become possible |
 | Activities as Kotlin classes | Activities as data (`effects`), with `CodeActivity` for unusual ones | A new food or toy is a file copy |
 | Game rewards in Kotlin (`reward()`) | Rewards as effects in `game.json` | Game balance and new unlocks change without code |
 | A monolithic engine; "a new mechanic = edit engine lines" | The same spec 10 order, cut into named rule blocks listed in a ruleset file; rulesets `extend` each other | New mechanics and variants don't touch classic, and the order is visible in one file |
