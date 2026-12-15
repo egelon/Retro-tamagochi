@@ -1,6 +1,8 @@
 # Architecture proposal: retro virtual pet for Wear OS + Android
 
 > **Status:** proposal, revision 3 (2026-12-15). Revision 2 cut the design to four modules. This revision keeps those four modules and sets **ease of adding and changing things** as the top priority. It builds on `research/10-implementation-spec.md` ("spec 10") and `research/20–25` (Wear OS platform facts); references like "23 §7" point to those files. §14 lists what changed from revision 2 and why.
+>
+> **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
 ## 1. What "10× easier to add and change" means here
 
@@ -13,18 +15,18 @@ We judge the architecture on three things for each kind of change: **how many pl
 | New food or simple activity | Kotlin class + list line | **One JSON file** (conditions + effects) |
 | New counter (e.g. "games won") used in an evolution | New `PetState` field + engine code + lambda | **Declare a variable** in the ruleset; use it in an effect and a condition. No code |
 | New game | Kotlin class + list line | Kotlin class + **one catalog line** + `game.json` (menu, sprites, rewards as data) |
-| New mechanic | Edit the monolithic engine; risk breaking classic behaviour | **One rule class**, listed by id in a new ruleset file (a copy of `classic-p1.json` with the id added). The classic ruleset and its conformance tests stay untouched |
-| Rule variants (P2, replica rules, an "easy mode") | Not supported | **A ruleset file**: copy an existing one and edit its lists and numbers |
+| New mechanic | Edit the monolithic engine; risk breaking existing behaviour | **One rule class**, with its id added to the ruleset file(s) where it should run. Scenario tests show what it changed |
+| Game modes (easy, hardcore, a seasonal event) | Not supported | **A ruleset file**: copy an existing one and edit its lists and numbers |
 | Feedback (sound, haptic, notification text) | Spread over UI code | **One `reactions.json`** |
 | Rename or remove a pet | Breaks old saves | `replaces` alias + save migration fixtures; the validator blocks unsafe removals |
-| Confidence after a change | Hand-written tests | **Automatic** validation, previews, golden frames and fuzzing for every item, plus classic conformance vectors |
+| Confidence after a change | Hand-written tests | **Automatic** validation, previews, golden frames and fuzzing for every item, plus scenario tests that describe the behaviour we want |
 
 Five principles produce those numbers:
 
 1. **Content is data, behaviour is small named code blocks.** Data files describe *what* exists: pets, evolutions, numbers, menus, rewards, feedback. Kotlin describes only *how* something unusual works, as a small named block that data refers to by id.
 2. **One recipe per kind of thing.** Every pet, activity, game and rule is added the same way: one folder or one class, plus at most one line in one catalog file.
 3. **Every addition is checked, previewed and tested automatically.** Nobody has to remember to write those tests.
-4. **Change without fear.** Stable ids, aliases, versioned saves, a frozen classic ruleset with spec 10's conformance vectors, and new behaviour in new rulesets.
+4. **Change without fear.** Stable ids, aliases, versioned saves, and scenario tests that state the behaviour we want. When we change our minds, we update the test in the same commit.
 5. **A fast feedback loop.** Time-warp, a dev panel, content hot-reload, auto-generated previews and a JVM balance report. Seeing a change should take seconds, not a day of real time.
 
 Revision 2's good parts are kept: four Gradle modules, a pure deterministic engine, a single `PetStore`, no background process, and the three networking seams.
@@ -37,7 +39,7 @@ Revision 2's good parts are kept: four Gradle modules, a pure deterministic engi
 flowchart TB
     subgraph DATA["content/ — data files, no code (designers edit here)"]
         direction LR
-        D_RULES["rulesets/<br/>classic-p1.json · p2.json · …<br/>rule order, numbers, variables"]
+        D_RULES["rulesets/<br/>standard.json · easy.json · …<br/>rule order, numbers, variables"]
         D_PETS["pets/ID/<br/>pet.json + *.sprite"]
         D_ACT["activities/<br/>snack.json · meal.json · …"]
         D_GAMES["games/ID/<br/>game.json + *.sprite"]
@@ -100,12 +102,12 @@ flowchart TB
 ```
 content/
   rulesets/
-    classic-p1.json          rule order + global numbers + declared variables (spec 10 §3, §4.1)
-    p2.json                  complete ruleset for the P2 rules (spec 10 §11)
-    replica.json             optional replica-rules mode (spec 10 §11.5)
+    standard.json            the main mode: rule order + global numbers + declared variables
+                             (first version seeded from spec 10 §3, §4.1)
+    easy.json                example mode: a copy of standard.json with gentler numbers
   pets/
     classic-child/
-      pet.json               numbers (spec 10 §4.2), evolutions (§5.2), animations
+      pet.json               numbers, evolutions, animations (first pets seeded from spec 10 §4.3, §5.2)
       idle.sprite  eat.sprite  sleep.sprite  …
     forest-mossling/ …
   activities/
@@ -123,9 +125,8 @@ core/src/main/kotlin/…
   catalog/    Catalog.kt + one file per code block (rules, checks, games, custom conditions)
   lcd/        LcdFrame composition
 core/src/test/…
-  conformance/  spec 10 §12.1 vectors V1–V17 (classic:p1 only)
   contract/     auto-generated tests over every content item (§10)
-  scenarios/    scenario DSL tests
+  scenarios/    scenario DSL tests: the behaviour we want (the first ones seeded from spec 10 §12.1)
   balance/      balance report runner
   saves/        golden save fixtures, one folder per released schema version
 ```
@@ -146,7 +147,7 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
   "id": "forest:mossling",
   "replaces": [],                       // old ids that should load as this pet (§8)
   "stage": "CHILD",
-  "params": {                           // the full spec 10 §4.2 record, every key required
+  "params": {                           // every key required; field list seeded from spec 10 §4.2
     "wakeHour": 9, "sleepHour": 20,
     "hungerInterval": 50, "happyInterval": 60,
     "sicknessTime": 990, "medicineDoses": 2,
@@ -156,11 +157,11 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
     "gameThreshold": 8, "gameDelayWin": 1, "gameDelayLoss": 1,
     "bitesPerMeal": 4
   },
-  "animations": {                       // frame lists with durations in 36.6 Hz ticks (spec 10 §9.3)
-    "idle":  { "frames": ["idle.sprite#0", "idle.sprite#1"], "ticks": 18 },
-    "eat":   { "frames": ["eat.sprite#0", "eat.sprite#1", "eat.sprite#2"], "ticks": 12 }
+  "animations": {                       // frame lists with durations in milliseconds
+    "idle":  { "frames": ["idle.sprite#0", "idle.sprite#1"], "frameMs": 500 },
+    "eat":   { "frames": ["eat.sprite#0", "eat.sprite#1", "eat.sprite#2"], "frameMs": 330 }
   },
-  "evolvesTo": [                        // scanned top to bottom, first match wins (spec 10 §5.2)
+  "evolvesTo": [                        // scanned top to bottom, first match wins
     { "to": "forest:mudlump",   "when": { "type": "stat", "name": "careMistakes", "min": 3 } },
     { "to": "forest:nightling", "when": { "type": "all", "of": [
         { "type": "var",  "name": "gamesWon", "min": 10 },
@@ -170,7 +171,7 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
 }
 ```
 
-- **Every pet file is complete and self-contained.** There is no inheritance between pets: all the numbers are in the pet's own file, so you can read and change one pet without looking anywhere else. To make a variant, copy a folder and edit it. The validator rejects files with missing or unknown keys. The pet keeps a **live copy** of its params in its state, as spec 10 §4.2 requires.
+- **Every pet file is complete and self-contained.** There is no inheritance between pets: all the numbers are in the pet's own file, so you can read and change one pet without looking anywhere else. To make a variant, copy a folder and edit it. The validator rejects files with missing or unknown keys. The pet keeps a **live copy** of its params in its state, so rules may change them over its life (for example, ageing) and a later content edit does not rewrite a living pet.
 - **Cross-pack evolutions** need no mechanism: a `to` may name any pet id. Adding a new branch to an existing pet is a one-line edit of that pet's file.
 - **Sprites are text.** A `.sprite` file is ASCII art: `#` is a dark dot, `.` a light one, and frames are separated by a blank line. 1-bit sprites up to 16×16 (spec 10 §9.1) are easy to read, diff in pull requests, and parse in pure Kotlin with no image decoding. A small optional tool converts PNG to `.sprite` for artists who prefer an editor.
 
@@ -231,15 +232,15 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
 ### 4.4 A ruleset: the mechanics, as an ordered list
 
 ```jsonc
-// content/rulesets/classic-p1.json — a literal transcription of spec 10 §3.2 and §3.3
+// content/rulesets/standard.json — first version seeded from spec 10 §3.2, §3.3 and §4.1; ours to change
 {
-  "id": "classic:p1",
+  "id": "core:standard",
   "minuteRules":     ["core:clockGate", "core:egg", "core:dead", "core:sleepFreeze", "core:napTimer",
                       "core:needTimers", "core:callWindows", "core:poopTimer", "core:neglect",
                       "core:sickCounter", "core:evolutionTimer"],
   "schedulerChecks": ["core:bedtime", "core:death", "core:evolution", "core:poop", "core:sickness",
                       "core:hunger", "core:happy", "core:discipline", "core:callTimeouts"],
-  "globals": { "careCallWindow": 14, "lightsWindow": 64, "maxPoops": 8 },          // spec 10 §4.1
+  "globals": { "careCallWindow": 14, "lightsWindow": 64, "maxPoops": 8 },          // starting values from spec 10 §4.1
   "vars": { "gamesWon": { "default": 0, "max": 9999, "resetOn": "never" } },
   "start": "classic:egg",
   "activities": "all", "games": "all"
@@ -247,8 +248,8 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
 ```
 
 ```jsonc
-// content/rulesets/forest-modern.json — a new mechanic without touching classic:
-// a full copy of classic-p1.json with three edits (marked ◀)
+// content/rulesets/forest-modern.json — a mode with a new mechanic, leaving standard alone:
+// a full copy of standard.json with three edits (marked ◀)
 {
   "id": "forest:modern",
   "minuteRules":     ["core:clockGate", "core:egg", "core:dead", "core:sleepFreeze", "core:napTimer",
@@ -265,9 +266,9 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
 }
 ```
 
-- Each pet save records its `rulesetId`. Classic players keep exact P1 behaviour; new modes are separate files.
-- **Every ruleset file is complete and self-contained**, like pet files: no inheritance between rulesets. The whole rule order, every number and every variable of a mode can be read in one file. P2 (spec 10 §11.2) and replica rules (spec 10 §11.5) are full copies with their differences edited in, still data and not code forks. The validator rejects missing keys, and a test prints the differences between any ruleset and `classic:p1`, so reviewers can still see what a variant changes.
-- `resetOn` (`never`, `evolve`, `death`) covers rules such as the replicas' "mistakes reset at each evolution".
+- Each pet save records its `rulesetId`, so changing one mode never changes pets that live in another.
+- **Every ruleset file is complete and self-contained**, like pet files: no inheritance between rulesets. The whole rule order, every number and every variable of a mode can be read in one file. An easy mode or a seasonal event is a full copy with its differences edited in: still data, not a code fork. The validator rejects missing keys, and a test prints the differences between any ruleset and `core:standard`, so reviewers can still see what a mode changes.
+- `resetOn` (`never`, `evolve`, `death`) covers rules such as "care mistakes reset at each evolution".
 
 ### 4.5 Reactions and themes
 
@@ -409,9 +410,9 @@ interface CustomEffect    { val id: String; fun apply(s: PetState, ctx: RuleCtx)
 
 interface MiniGame<G> {                      // pure state machine on the 32×16 LCD, buttons A/B/C
     val id: String
-    fun start(pet: PetState, params: JsonObject, rng: Int): G
+    fun start(pet: PetState, params: JsonObject, rng: Rng): G
     fun onButton(g: G, button: Button): G
-    fun onTick(g: G): G                      // 36.6 Hz "PT tick" (spec 10 §0, rule 4)
+    fun onTick(g: G): G                      // fixed 30 Hz game tick, so games stay deterministic
     fun frame(g: G): LcdFrame
     fun result(g: G): GameResult?            // null while running; rewards come from game.json
 }
@@ -419,7 +420,9 @@ interface MiniGame<G> {                      // pure state machine on the 32×16
 
 `RuleCtx` gives read access to the pet's params, the ruleset's `globals` and the loaded content. A rule therefore reads `ctx.globals.careCallWindow` instead of hard-coding `14`, which is what makes numbers tunable in data.
 
-**How the classic engine maps onto this.** `MinuteRule`s are spec 10 §3.2's per-minute update cut at its natural seams, in the same order. `Stop` reproduces the spec's early `return`s: clock not set, egg, dead, asleep. `SchedulerCheck`s are §3.3's priority list, where the first check that raises an event ends the pass, and event writes follow §3.5. Nothing is reordered: the `classic:p1` file is a literal transcription, and the conformance vectors V1–V17 (§12.1) prove it.
+**Where the rule blocks come from.** The first `standard.json` cuts spec 10 §3.2's per-minute update and §3.3's priority list into blocks, because that design is known to play well. From then on the blocks are ours: reorder them, change them, drop them, add new ones. A `MinuteRule` returns `Stop` to end the minute early (for example, while asleep everything else is frozen). In the scheduler, the first check that raises an event ends the pass, so the list order is the priority order.
+
+**Randomness.** `Rng` is a small seeded generator written in the project (for example SplitMix64, a few lines), with its seed stored in `PetState`. Writing it ourselves, rather than using a library generator, guarantees the same sequence on every device and Kotlin version, which tests, replays and future networking rely on. The original's 4-bit timer-coupled counter is not reproduced.
 
 ```mermaid
 flowchart LR
@@ -446,10 +449,10 @@ flowchart LR
 @Serializable
 data class PetState(
     val schemaVersion: Int,
-    val rulesetId: String,              // "classic:p1"
+    val rulesetId: String,              // "core:standard"
     val species: String,                // "classic:child"
-    val params: SlotParams,             // live copy (spec 10 §4.2)
-    /* typed spec 10 §2 fields: stats, countdowns, call counters, pending event, rng, clock … */
+    val params: PetParams,              // live copy of the pet's numbers
+    /* typed fields (first set seeded from spec 10 §2): stats, countdowns, calls, pending event, rng seed, clock … */
     val vars: Map<String, Int> = emptyMap(),
     val lastProcessedEpochMs: Long,
 )
@@ -473,7 +476,7 @@ The runtime is as in revision 2:
 
 | Risk when changing | Built-in protection |
 |---|---|
-| Classic behaviour drifts | `classic:p1` is a frozen transcription, guarded by conformance vectors V1–V17. New behaviour goes into new ruleset files, never into `classic-p1.json`. |
+| Behaviour changes by accident | Scenario tests and golden frames state the behaviour we want. An intended change updates them in the same commit, so reviewers see it; an accidental one fails CI. |
 | Old saves stop loading after a field change | `PetState` is decoded with `ignoreUnknownKeys = true`, `coerceInputValues = true` and default values. A schema change is a `Migration(fromVersion) { json -> json }` on the raw JSON tree. **Golden save fixtures** from every released schema version must load in CI. |
 | A pet is renamed or removed | Ids are permanent. Renaming means adding the old id to the new pet's `"replaces"`. If a save names an id nobody replaces, the pet falls back to its ruleset's default for that stage and emits `Refused("missing-content")`. The validator fails the build if an id used by a save fixture disappears without a `replaces`. |
 | A variable is renamed or dropped | Variables are declared in the ruleset. Unknown saved variables are kept (they may belong to a newer version), and missing ones get their declared default. |
@@ -484,8 +487,8 @@ The runtime is as in revision 2:
 ## 9. The fast feedback loop
 
 **Dev panel** (debug builds only, in `:shared`, on watch and phone):
-- **Time-warp** ×1 / ×60 / ×600 and **"skip to next event"** (uses `nextEventAt`). Real elapsed time is what feeds catch-up, so warping is just a different `now()` for `PetStore`. The spec's in-game clock rules (spec 10 §3.1) are unaffected.
-- **Edit state:** pick species, stage and ruleset; set any stat, variable or flag; force the game `rng`; raise any event.
+- **Time-warp** ×1 / ×60 / ×600 and **"skip to next event"** (uses `nextEventAt`). Real elapsed time is what feeds catch-up, so warping is just a different `now()` for `PetStore`. The in-game time of day is unaffected.
+- **Edit state:** pick species, stage and ruleset; set any stat, variable or flag; set the random seed; raise any event.
 - **Hot-reload content:**
   ```bash
   adb push content /data/local/tmp/content && adb shell run-as <applicationId> cp -r /data/local/tmp/content files/content-override
@@ -497,7 +500,7 @@ The runtime is as in revision 2:
 - **Auto-previews:** a Compose `@PreviewParameter` provider enumerates all loaded pets × animations and all games, so every new pet appears in Android Studio previews by itself.
 - **Scenario tests**, in a tiny DSL:
   ```kotlin
-  scenario("neglected child dies after 720 awake minutes", ruleset = "classic:p1") {
+  scenario("neglected child dies after 720 awake minutes", ruleset = "core:standard") {
       start(species = "classic:child", at = "09:00")
       wait(13.hours)
       expect { it.stage == Stage.DEAD }
@@ -528,9 +531,9 @@ These **contract tests** in `:core` iterate over everything loaded, so a new pet
 - **Sprites:** sizes fit the LCD and frame dimensions are consistent per animation.
 - **Golden LCD frames:** every pet × animation and every game's first frames are rendered to text snapshots. A diff appears in review when art or rendering changes.
 - **Games:** random-button fuzzing with fixed seeds must always finish and return a `GameResult`. Rewards are applied to a sample pet and validated.
-- **Rulesets:** every ruleset is complete (all keys present, every rule and check id in the catalog), and a readable diff against `classic:p1` is printed for review; the full catch-up stays deterministic and split-invariant (vector V15) for every ruleset, not only classic.
+- **Rulesets:** every ruleset is complete (all keys present, every rule and check id in the catalog), and a readable diff against `core:standard` is printed for review; for every ruleset, catch-up stays deterministic and split-invariant (catching up in two parts gives the same state as in one, as in spec 10's V15).
 - **Catalog hygiene:** a warning for code blocks no content uses, and an error for ids used by content but missing from the catalog.
-- **Classic conformance:** spec 10 §12.1 vectors V1–V17 against `classic:p1`.
+- **Scenario tests:** the behaviour we want, written in the scenario DSL. The first ones are adapted from spec 10 §12.1; they change whenever we deliberately change the design.
 
 ---
 
@@ -561,8 +564,8 @@ This revision adds two things that make networked features easier:
 | Add an activity with unusual logic | `CodeActivity` class + `Catalog` line + activity JSON with `"code"` | Yes, one class | Menu, reactions, validation |
 | Add a new kind of evolution condition | `CustomCondition` + `Catalog` line, used as `{ "type": "custom", "id": … }` | Yes, one class | Usable in every content file |
 | Add a game | `MiniGame` class + `Catalog` line + `content/games/<id>/` | Yes, one class | Generic game screen, fuzzing, golden frames, rewards from data |
-| Add a mechanic | `MinuteRule` / `SchedulerCheck` + `Catalog` line + its id in a (copied) ruleset file | Yes, one class | Determinism checks; classic untouched |
-| Add a rules variant (P2, replica, easy) | Copy a ruleset file and edit it | No | All ruleset checks |
+| Add a mechanic | `MinuteRule` / `SchedulerCheck` + `Catalog` line + its id in a (copied) ruleset file | Yes, one class | Determinism checks; other modes untouched |
+| Add a game mode (easy, hardcore, an event) | Copy a ruleset file and edit it | No | All ruleset checks |
 | Change sounds, haptics or notifications | `reactions.json` | No | — |
 | Change the look | `themes/<id>.json` | No | Previews |
 | Rename or retire a pet | `replaces` on the successor | No | Save-fixture protection |
@@ -572,7 +575,7 @@ This revision adds two things that make networked features easier:
 
 ## 13. Build order
 
-1. **`:core` vocabulary and loader first:** Condition, Effect, vars, ContentLoader, Validator and text sprites. Then the classic ruleset as rule blocks plus `classic-p1.json`, the classic pets and activities as data, and Left/Right. Gate: all conformance vectors green.
+1. **`:core` vocabulary and loader first:** Condition, Effect, vars, ContentLoader, Validator and text sprites. Then the rule blocks plus `standard.json` (seeded from spec 10), the first pets and activities as data, and Left/Right. Gate: the first scenario tests green.
 2. **Test harness:** contract tests, scenario DSL, golden frames, balance report. From here on, every addition is covered for free.
 3. **`:shared` + `:wear`:** PetStore, LCD, data-driven menu, generic game screen, reactions, **dev panel with time-warp and hot-reload**. Ship standalone.
 4. Tile, complication, alarm and notifications.
@@ -589,11 +592,11 @@ This revision adds two things that make networked features easier:
 | Species as Kotlin tables; evolution extras as lambdas | Pets as self-contained data folders (no inheritance between pets); conditions in the shared vocabulary; `CustomCondition` as escape hatch | Non-programmers can add pets; no rebuild for content; downloadable packs and visiting pets become possible |
 | Activities as Kotlin classes | Activities as data (`effects`), with `CodeActivity` for unusual ones | A new food or toy is a file copy |
 | Game rewards in Kotlin (`reward()`) | Rewards as effects in `game.json` | Game balance and new unlocks change without code |
-| A monolithic engine; "a new mechanic = edit engine lines" | The same spec 10 order, cut into named rule blocks listed in complete, self-contained ruleset files (no inheritance) | New mechanics and variants don't touch classic, and the order is visible in one file |
+| A monolithic engine; "a new mechanic = edit engine lines" | Named rule blocks listed in complete, self-contained ruleset files (no inheritance), seeded from spec 10 but free to change | New mechanics and modes are data edits plus at most one class, and the order is visible in one file |
 | New counter = new `PetState` field | Declared `vars` with defaults, bounds and reset rules | New progression and unlock ideas need no code or schema change |
 | Feedback in UI code | `reactions.json` | Sound, haptic and notification tweaks are data |
 | PNG sprites converted at build time | Text `.sprite` files (PNG import tool optional) | Readable diffs; hot-reloadable; parsed in pure Kotlin |
-| Tests written by hand | Contract tests over all content, golden frames, game fuzzing, scenario DSL, balance report | Every addition is covered by default |
+| Tests written by hand; spec 10's conformance vectors as the gate | Contract tests over all content, golden frames, game fuzzing, scenario DSL, balance report | Every addition is covered by default |
 | No dev tooling | Dev panel: time-warp, skip-to-event, state editor, hot-reload, save export | Seconds instead of hours to see a change on the watch |
 | Saves versioned only | Tolerant decoding, JSON migrations, golden save fixtures, `replaces` aliases | Renames and schema changes stay safe |
 
@@ -603,5 +606,5 @@ This revision adds two things that make networked features easier:
 - **A small data language to maintain.** It is kept closed (about eight conditions, five effects), with Kotlin as the escape hatch. Watch for pressure to add loops or arithmetic: that pressure means "write a code block".
 - **Compile-time checking of content is replaced by the validator.** It must give precise errors and run in the build and at debug start-up; it is part of step 1, not an afterthought.
 - **Runtime content loading.** The JSON is a few tens of KB, parsed once per process and cached. Its cost on the watch's cold start should be measured with the Macrobenchmark setup in 22 §5.
-- **Splitting the engine into rule blocks** must not change the spec's behaviour. The frozen classic ruleset file plus conformance vectors V1–V17 and V15's split invariance are the guard. Write those tests before splitting.
+- **Creative freedom needs its own definition of "correct".** With no original to match, the scenario tests and the balance report are what say the game behaves as intended. Keep them current, and treat a change to them as a design decision.
 - **The hot-reload path** uses `run-as`, which works only on debuggable builds. It never ships in release builds.
