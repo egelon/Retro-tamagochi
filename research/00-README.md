@@ -4,6 +4,8 @@ This folder documents, as exactly as the available evidence allows, how the orig
 
 **Start with `10-implementation-spec.md`** if you are building the app. Read files 01–06 for evidence, sources and disputes.
 
+**Building for a Wear OS watch?** Files 20–25 cover how to build, install, debug and structure a Wear OS app and its phone companion (target device: Samsung Galaxy Watch5 Pro). Start with [`20-wearos-README.md`](20-wearos-README.md).
+
 ---
 
 ## 1. Index
