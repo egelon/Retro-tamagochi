@@ -1,8 +1,10 @@
 # Research: how the original 1990s Tamagotchi worked under the hood
 
-This folder documents, as exactly as the available evidence allows, how the original Bandai Tamagotchi works from a software and gameplay point of view. It covers the 1996 Japanese "P1", the 1997 English/international P1, and the 1997 "P2" (*Shinshu Hakken!! Tamagotchi*), with short notes on later 1990s models. The goal is a **faithful re-implementation of the mechanics** in the Android/Kotlin app in this repository, using the app's own name, characters and art.
+This folder documents, as exactly as the available evidence allows, how the original Bandai Tamagotchi works from a software and gameplay point of view. It covers the 1996 Japanese "P1", the 1997 English/international P1, and the 1997 "P2" (*Shinshu Hakken!! Tamagotchi*), with short notes on later 1990s models. The goal is a **retro-inspired game** in the Android/Kotlin app in this repository, with its own name, characters and art. This research describes the original as exactly as possible so it can serve as a **reference and starting point**: the app's first rules are seeded from it, and the project then takes creative freedom (see `../docs/architecture.md`).
 
 **Start with `10-implementation-spec.md`** if you are building the app. Read files 01–06 for evidence, sources and disputes.
+
+**Building for a Wear OS watch?** Files 20–25 cover how to build, install, debug and structure a Wear OS app and its phone companion (target device: Samsung Galaxy Watch5 Pro). Start with [`20-wearos-README.md`](20-wearos-README.md).
 
 ---
 
@@ -146,7 +148,7 @@ The research was produced by a multi-agent workflow:
 
 ## 5. IP and legal note (short)
 
-The app should be faithful in **mechanics** and original in **assets**. That means its own name (not "Tamagotchi", a Bandai trademark), its own characters, sprites, icons, background card and jingles. No ROM, ROM-derived binaries or GPL emulator code should be shipped or committed. Emulators and a legally obtained ROM may be used offline only as a test oracle. See spec §13. This is not legal advice.
+The app may borrow and adapt the original's **mechanics** (game rules are generally not protected the way code and art are) but must be original in **assets**. That means its own name (not "Tamagotchi", a Bandai trademark), its own characters, sprites, icons, background card and jingles. No ROM, ROM-derived binaries or GPL emulator code should be shipped or committed. Emulators and a legally obtained ROM may be used offline only as a test oracle. See spec §13. This is not legal advice.
 
 ## Sources
 

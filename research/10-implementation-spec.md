@@ -1,6 +1,8 @@
-# 10 — Implementation spec: faithful P1 game design and simulation
+# 10 — Implementation spec: P1 game design and simulation (reference and starting point)
 
 > **What this is.** A developer-ready specification for re-implementing the gameplay engine of the original 1996/97 Bandai Tamagotchi ("P1", English/World ROM) in the Android/Kotlin app in `/home/user/Retro-tamagochi`. P2 differences are in §11.
+>
+> **Project direction (2026-12-15).** The app is retro-*inspired*, not a 1:1 port. This spec describes the original as exactly as the evidence allows, and the app's first rules and numbers are seeded from it. After that the project takes creative freedom, so the ground rules in §0 apply to reproducing the original, not to the app. The app's architecture is in `docs/architecture.md`.
 >
 > **What it is built from.** Research files 01–06 in this folder, including the three gap-fill rounds. Gap-fill #1 read agg23's P1 disassembly statically. Gap-fills #2 and #3 ran a P1 ROM image, rebuilt from that disassembly, headless in tamalib and measured RAM, LCD and buzzer behaviour. The synthesis added no new research; the final adversarial review then re-read a few routines of agg23's disassembly and re-fetched rhubarbtart's `stats.txt` and `tama_notes.txt` to settle open items. Those additions are marked "final review" and listed in the log at the end. Every number points back to the file and section, or the ROM address, that justifies it.
 >
@@ -21,11 +23,13 @@
 
 ## 0. Ground rules for the implementation
 
+These rules apply when reproducing the original's behaviour exactly, for example when seeding the app's first rules or comparing against an emulator. The app itself is free to depart from them (see the project-direction note above).
+
 1. **Port the firmware's state model, not the fan descriptions.** The original is a small set of nibble counters plus a per-minute handler and an event scheduler. If those three pieces are reproduced exactly (§2, §3), almost every quirk falls out by itself: the oldie strat, the 4-vs-3 discipline calls, the silent last heart, the baby call window, sickness carried through evolution. Do not "simplify" these counters into booleans or timestamps.
 2. **All gameplay countdowns are relative minute counters, decremented only on awake minute ticks.** Never derive them from absolute timestamps (01 §4.6, §6).
 3. **Data-drive everything per character** (§4.3) and per region/version (§11), so P2 tables can be dropped in later.
 4. **Separate three clocks:** the game clock (1 Hz seconds → minute ticks), the 36.6 Hz "PT tick" for animation, sound and the game RNG, and the display vsync, used only for analogue LCD effects (§9).
-5. **Mechanics faithful, assets original** (§13 IP note).
+5. **Assets original** (§13 IP note). Mechanics may be adapted freely.
 
 ---
 
