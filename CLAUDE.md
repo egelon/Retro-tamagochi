@@ -1,0 +1,41 @@
+# CLAUDE.md
+
+Retro-tamagochi is a retro-inspired virtual pet for **Wear OS** (target device: Samsung Galaxy Watch5 Pro) with an optional **Android phone** app. It has its own name, characters and art. The original 1990s toy is a reference and starting point, not something to match exactly.
+
+## Programming language
+
+- **Kotlin** for all code: the watch app, the phone app and the shared core. Do not add Java.
+- **Jetpack Compose** for UI (Compose for Wear OS on the watch), built from the project's own retro UI kit rather than Material visuals.
+- **Gradle Kotlin DSL** (`*.gradle.kts`) with a version catalog for the build.
+- **JSON** (comments and trailing commas allowed) and text `.sprite` files for game content in `content/`.
+
+## The architecture is mandatory
+
+**During development you must adhere to the software architecture in [`docs/architecture.md`](docs/architecture.md).** Read the relevant section before changing code or content. If a task seems to need something the architecture does not allow, stop and ask, or update `docs/architecture.md` in the same change with the reason. Never silently diverge.
+
+### Where things are
+
+| Path | What it contains |
+|---|---|
+| `docs/architecture.md` | **The architecture** (binding). §1 goals; §2 overview diagram; §3 repository layout; §4 content formats (pets, activities, games, rulesets, reactions, themes); §5 the condition/effect/variable vocabulary; §6 code blocks and `Catalog.kt`; §7 engine and runtime; §8 interaction design (direct touch, need bubble, quick care from notifications, retro UI kit, game input); §9 save compatibility; §10 dev tools; §11 automatic checks; §12 networking seams; §13 cookbook ("how to add X"); §14 build order; §15 change history |
+| `research/` | Background research, read-only reference. `00-README.md` and `01`–`06`, `10`: how the original toy works (`10-implementation-spec.md` seeds the first rules). `20-wearos-README.md` and `21`–`25`: Wear OS development (languages and architecture, install and debugging, battery and memory, input, phone companion and device specifics) |
+| `content/` | All game content as data: `rulesets/`, `pets/<id>/` (`pet.json` + `.sprite`), `activities/`, `games/<id>/`, `needs.json`, `reactions.json`, `themes/`, `icons/`, `fonts/` |
+| `core/` (`:core`) | Pure Kotlin, **no Android dependencies**. Packages: `model/` (PetState, Action, PetEvent), `lang/` (Condition, Effect, interpreter), `content/` (loader, validator, sprite parser), `engine/` (PetEngine, ruleset runner), `catalog/` (`Catalog.kt` + one file per code block), `pixel/` (PixelFrame rendering). Tests: contract tests, scenarios, balance report, golden save fixtures |
+| `shared/` (`:shared`) | Android library used by both apps: `PetStore` (DataStore), `CallAlarm`, `CallNotifier`, `QuickActionReceiver`, ViewModels, `GameScreen`, the retro UI kit (`ui/retro/`), the reaction player, and the debug-only dev panel. Packages `content/` as assets |
+| `wear/` (`:wear`) | Thin Wear OS app: screens and navigation, tile, complication, receivers, ambient handling |
+| `mobile/` (`:mobile`) | Thin phone app: screens, receivers, optional widget |
+
+The `content/` folder and the Gradle modules do not exist yet. Create them exactly as laid out in architecture §3 and in the build order of §14.
+
+### Rules to follow
+
+- **Dependency direction:** `:wear` / `:mobile` → `:shared` → `:core`. `:core` depends only on the Kotlin stdlib and kotlinx.serialization. There are exactly four Gradle modules; don't add one without updating the architecture.
+- **Content is data, behaviour is named code blocks.** Pets, evolutions, numbers, simple activities, game rewards, needs, reactions, icons, fonts and themes go in `content/`. Kotlin is only for rules, scheduler checks, games, unusual activities and custom conditions/effects. Each is an object with an `id`, listed in `core/.../catalog/Catalog.kt` and referenced from data by id.
+- **No inheritance** between pet files or between ruleset files. Every file is complete; variants are copies.
+- **Keep the vocabulary closed** (§5). Logic that does not fit belongs in a catalog code block, not in a new condition or effect type, unless the architecture is updated.
+- **The engine is pure and deterministic.** Time enters only as a `now` argument; randomness only from the project's seeded `Rng` stored in `PetState`. No Android or I/O in `:core`.
+- **One way to change the pet:** `PetStore.submit(Action)`, from the UI, notifications, the dev panel and, later, the network alike. Nothing runs in the background. Every entry point catches up, saves and schedules one wake-up.
+- **Interaction (§8):** direct touch only; tap must be enough for everything, including every game. Rotary is optional. No horizontal swipes in the UI, no long-press-only actions, no emulated A/B/C buttons. All screens use the retro UI kit on one pixel grid.
+- **Saves stay compatible (§9):** ids are permanent (use `replaces`), new fields get defaults, schema changes need a migration, and the golden save fixtures must keep loading.
+- **Tests:** every change keeps the contract tests, scenario tests and golden frames green. An intended behaviour change updates its scenario test or golden frame in the same commit.
+- **Assets are original.** No ROMs, ROM-derived data, or art, names or sounds from the original toy (research/00-README §5).
