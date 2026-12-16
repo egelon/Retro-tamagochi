@@ -480,6 +480,8 @@ The runtime is as in revision 2:
 
 ## 8. Interaction: direct touch, retro look everywhere
 
+**Mockup:** [`docs/mockups/galaxy-watch5pro.png`](mockups/galaxy-watch5pro.png) shows the home screen, a choice screen, the status page, a game, notification quick care and ambient mode on a Galaxy Watch5 Pro. Its source is [`galaxy-watch5pro.html`](mockups/galaxy-watch5pro.html): open it in a browser. The art is placeholder; the layout follows this section and the 64×64 pixel grid of §8.5.
+
 **Decisions (2026-12-16):**
 - **Direct touch only.** There are no emulated A/B/C buttons and no selection cursor: you tap what you want.
 - **Quick care from notifications.** The pet's call notification has action buttons that care for the pet without opening the app.

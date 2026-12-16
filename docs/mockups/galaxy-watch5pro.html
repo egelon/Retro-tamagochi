@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Retro pet on Galaxy Watch5 Pro — mockup</title>
+<style>
+  body { margin:0; background:#1b1d21; font-family: Roboto, "Google Sans", "Helvetica Neue", Arial, sans-serif; color:#e8e8e8; }
+  h1 { font-weight:500; font-size:26px; margin:28px 40px 4px; }
+  .sub { margin:0 40px 18px; color:#9aa0a6; font-size:15px; }
+  .grid { display:grid; grid-template-columns: repeat(3, 600px); gap: 18px 10px; padding: 0 20px 30px; }
+  .cell { display:flex; flex-direction:column; align-items:center; }
+  .watch { position:relative; width:600px; height:640px; }
+  .strap { position:absolute; left:190px; width:220px; height:120px; background:linear-gradient(#2a2c30,#151619); border-radius:18px; }
+  .strap.top { top:0; } .strap.bot { bottom:0; }
+  .case { position:absolute; left:40px; top:60px; width:520px; height:520px; border-radius:50%;
+          background: radial-gradient(circle at 35% 30%, #8d9196, #4c5055 45%, #2a2d31 70%, #45494e); box-shadow: 0 10px 30px rgba(0,0,0,.6); }
+  .bezel { position:absolute; left:22px; top:22px; width:476px; height:476px; border-radius:50%;
+           background: radial-gradient(circle, #111 70%, #2b2d31 72%, #6b6f75 86%, #2a2c2f 100%); }
+  .screen { position:absolute; left:35px; top:35px; width:450px; height:450px; border-radius:50%; overflow:hidden; background:#000; }
+  .screen canvas { position:absolute; left:1px; top:1px; width:448px; height:448px; }
+  .btn { position:absolute; right:30px; width:26px; height:58px; border-radius:8px; background:linear-gradient(90deg,#3a3d42,#8b9096,#3a3d42); }
+  .btn.home { top:200px; transform: rotate(-28deg); right:62px; top:150px; }
+  .btn.back { transform: rotate(28deg); right:62px; top:432px; }
+  .cap { width:560px; text-align:center; }
+  .cap b { display:block; font-size:19px; font-weight:500; margin-bottom:4px; }
+  .cap span { font-size:14px; color:#9aa0a6; line-height:1.4; }
+  /* system notification (not retro: drawn by Wear OS) */
+  .notif { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; padding-top:30px; box-sizing:border-box; }
+  .notif .time { font-size:17px; color:#c4c7c5; margin-bottom:8px; }
+  .notif .card { width:330px; background:#1f2226; border-radius:28px; padding:16px 18px 18px; box-sizing:border-box; }
+  .notif .app { display:flex; align-items:center; gap:8px; font-size:14px; color:#c4c7c5; }
+  .notif .app i { width:22px; height:22px; border-radius:50%; background:#f6c453; display:inline-block; }
+  .notif .title { font-size:20px; font-weight:500; margin:8px 0 2px; color:#fff; }
+  .notif .text { font-size:15px; color:#c4c7c5; }
+  .notif .pic { display:flex; justify-content:center; margin:10px 0 2px; }
+  .notif .pic canvas { position:static; width:96px; height:96px; image-rendering:pixelated; border-radius:12px; }
+  .notif .actions { display:flex; flex-direction:column; gap:8px; width:330px; margin-top:10px; }
+  .notif .act { height:52px; border-radius:26px; background:#2f3a2c; color:#e6f0c8; font-size:17px; display:flex; align-items:center; justify-content:center; gap:10px; }
+  .notif .act canvas { position:static; width:27px; height:27px; image-rendering:pixelated; }
+</style></head>
+<body>
+<h1>Retro pet on Galaxy Watch5 Pro — screen mockup</h1>
+<div class="sub">1.4″ round 450×450 px display · retro UI on one 64×64 logical-pixel grid (1 logical px = 7 screen px) · direct touch only · placeholder art</div>
+<div class="grid" id="grid"></div>
+<script>
+const S = 7, G = 64;
+const C = { bg:'#000', ui:'#f6c453', uiDim:'#7a6431', uiFaint:'#3b3018', lcdBg:'#9fae8c', lcdOn:'#1d2a1a', lcdGhost:'#93a281', red:'#ff6b5b', grey:'#5f6368', green:'#9be37a' };
+
+// ---------- 3x5 pixel font ----------
+const F = {A:'010101111101101',B:'110101110101110',C:'011100100100011',D:'110101101101110',E:'111100110100111',F:'111100110100100',G:'011100101101011',H:'101101111101101',I:'111010010010111',J:'001001001101010',K:'101101110101101',L:'100100100100111',M:'101111111101101',N:'110101101101101',O:'010101101101010',P:'111101111100100',Q:'010101101110011',R:'110101110101101',S:'011100010001110',T:'111010010010010',U:'101101101101111',V:'101101101101010',W:'101101111111101',X:'101101010101101',Y:'101101010010010',Z:'111001010100111',
+ '0':'111101101101111','1':'010110010010111','2':'110001010100111','3':'110001010001110','4':'101101111001001','5':'111100110001110','6':'011100111101111','7':'111001010010010','8':'111101111101111','9':'111101111001110',':':'000010000010000','!':'010010010000010','-':'000000111000000',' ':'000000000000000','<':'001010100010001','>':'100010001010100','/':'001001010100100'};
+const WIDE = { M:['10001','11011','10101','10001','10001'], N:['1001','1101','1011','1001','1001'], W:['10001','10001','10101','11011','10001'] };
+const gw = ch => WIDE[ch] ? WIDE[ch][0].length : 3;
+const tw = s => [...s.toUpperCase()].reduce((a,ch)=>a+gw(ch)+1,0)-1;
+
+// ---------- sprites ('#' on, '.' off) ----------
+const PET = [
+'................','.......##.......','......#..#......','.......##.......','......####......','....##....##....','...#........#...','..#..#....#..#..',
+'..#..#....#..#..','..#..........#..','..#....##....#..','..#...#..#...#..','...#........#...','....#......#....','....########....','...##......##...'];
+const PET_HAPPY = PET.map((r,i)=> i===10?'..#...#..#...#..': i===11?'..#....##....#..': r);
+const PET_LEFT  = PET_HAPPY.map((r,i)=> (i===7||i===8)?'..#.#....#...#..': r);
+const PET_RIGHT = PET.map((r,i)=> (i===7||i===8)?'..#...#....#.#..': r);
+const I = {
+ food:['.........','...###...','..#####..','.#######.','#########','.........','#########','.#######.','..#####..'],
+ light:['...###...','..#...#..','.#.....#.','.#..#..#.','.#.....#.','..#...#..','...###...','...###...','....#....'],
+ game:['.........','..#####..','.#.....#.','#.#...#.#','###..#.##','#.#...#.#','#.......#','.##...##.','.........'],
+ med:['.....###.','....#..##','...#..###','..#..###.','.#..###..','#..###...','#.###....','.##......','.........'],
+ clean:['....#....','....#....','...###...','..#####..','.###.###.','.##.####.','.##.####.','..#####..','...###...'],
+ disc:['...###...','...###...','...###...','...###...','...###...','....#....','.........','...###...','...###...'],
+ snack:['.........','....#....','...#.#...','..#####..','.#.#.#.#.','.#######.','.#.#.#.#.','.#######.','.........'],
+};
+const HEART=['.#.#.','#####','#####','.###.','..#..'], HEART0=['.#.#.','#.#.#','#...#','.#.#.','..#..'];
+const MINI_FOOD=['.###.','#####','.....','#####','.###.'];
+
+function mk(){ const c=document.createElement('canvas'); c.width=G*S; c.height=G*S; const x=c.getContext('2d'); return [c,x]; }
+function px(x,cx,cy,col,gap){ x.fillStyle=col; gap? x.fillRect(cx*S,cy*S,S-1,S-1) : x.fillRect(cx*S,cy*S,S,S); }
+function spr(x,a,ox,oy,col,gap){ a.forEach((r,j)=>[...r].forEach((ch,i)=>{ if(ch==='#') px(x,ox+i,oy+j,col,gap); })); }
+function text(x,s,ox,oy,col){ let cx=ox; [...s.toUpperCase()].forEach(ch=>{ if(WIDE[ch]){ WIDE[ch].forEach((r,j)=>[...r].forEach((b,i)=>{ if(b==='1') px(x,cx+i,oy+j,col); })); } else { const g=F[ch]||F[' ']; for(let j=0;j<5;j++)for(let i=0;i<3;i++) if(g[j*3+i]==='1') px(x,cx+i,oy+j,col); } cx+=gw(ch)+1; }); }
+function ctext(x,s,cy,col){ text(x,s,Math.round(32-tw(s)/2),cy,col); }
+function box(x,x0,y0,w,h,col){ for(let i=x0;i<x0+w;i++){px(x,i,y0,col);px(x,i,y0+h-1,col);} for(let j=y0+1;j<y0+h-1;j++){px(x,x0,j,col);px(x,x0+w-1,j,col);} }
+function rbox(x,x0,y0,w,h,col){ for(let i=x0+1;i<x0+w-1;i++){px(x,i,y0,col);px(x,i,y0+h-1,col);} for(let j=y0+1;j<y0+h-1;j++){px(x,x0,j,col);px(x,x0+w-1,j,col);} }
+// LCD panel: lit background, faint "off" dots, 1-px dot gap
+function lcd(x,x0,y0,w,h){ x.fillStyle=C.lcdBg; x.fillRect((x0-1)*S,(y0-1)*S,(w+2)*S,(h+2)*S); for(let j=0;j<h;j++)for(let i=0;i<w;i++) px(x,x0+i,y0+j,C.lcdGhost,true); }
+function lspr(x,a,ox,oy){ spr(x,a,ox,oy,C.lcdOn,true); }
+function bubble(x,x0,y0,w,h){ for(let j=0;j<h;j++)for(let i=0;i<w;i++){ const edge=i===0||j===0||i===w-1||j===h-1; const corner=(i===0||i===w-1)&&(j===0||j===h-1); if(corner) continue; px(x,x0+i,y0+j, edge?C.lcdOn:C.lcdBg, true);} px(x,x0-1,y0+h-3,C.lcdOn,true); px(x,x0-2,y0+h-2,C.lcdOn,true); }
+function dots(x,active){ [26,32,38].forEach((y,k)=>{ px(x,60,y, k===active?C.ui:C.uiFaint); }); }
+function outline(a){ const h=a.length,w=a[0].length; return a.map((r,j)=>[...r].map((ch,i)=>{ if(ch!=='#')return '.'; const n=[[0,1],[1,0],[0,-1],[-1,0]].some(([dx,dy])=>{const yy=j+dy,xx=i+dx; return yy<0||yy>=h||xx<0||xx>=w||a[yy][xx]!=='#';}); return n?'#':'.'; }).join('')); }
+
+// ---------- screens ----------
+function home(x){
+  ctext(x,'10:09',3,C.ui);
+  // activity ring: groups from content, in "order"
+  spr(x,I.food,12,13,C.ui); spr(x,I.light,27,10,C.ui); spr(x,I.game,43,13,C.ui);
+  spr(x,I.med,12,43,C.ui); spr(x,I.clean,27,46,C.ui); spr(x,I.disc,43,43,C.ui);
+  // attention: the Food icon gets a pulse ring because the active need is "hungry"
+  rbox(x,10,11,13,13,C.uiDim);
+  lcd(x,16,25,32,16); lspr(x,PET,18,25);
+  bubble(x,37,26,10,9); spr(x,MINI_FOOD,39,28,C.lcdOn,true);
+  // poop pile in the LCD corner
+  spr(x,['.#.','###','#.#'],42,37,C.lcdOn,true);
+  dots(x,0);
+}
+function choice(x){
+  ctext(x,'FOOD',7,C.ui);
+  rbox(x,9,15,46,15,C.ui); spr(x,I.food,13,18,C.ui); text(x,'MEAL',26,20,C.ui);
+  rbox(x,9,33,46,15,C.ui); spr(x,I.snack,13,36,C.ui); text(x,'SNACK',26,38,C.ui);
+}
+function status(x){
+  ctext(x,'PIP',6,C.ui);
+  text(x,'HUNGER',11,14,C.uiDim); [0,1,2,3].forEach(k=>spr(x,k<1?HEART:HEART0,11+k*6,20,k<1?C.red:C.uiDim));
+  text(x,'HAPPY',11,28,C.uiDim);  [0,1,2,3].forEach(k=>spr(x,k<3?HEART:HEART0,11+k*6,34,k<3?C.red:C.uiDim));
+  text(x,'AGE 2',11,42,C.ui); text(x,'WT 12',35,42,C.ui);
+  text(x,'DISC',11,50,C.uiDim); for(let k=0;k<4;k++){ const on=k<2; for(let j=0;j<3;j++)for(let i=0;i<4;i++) px(x,28+k*5+i,51+j,on?C.ui:C.uiFaint); }
+  dots(x,1);
+}
+function game(x){
+  ctext(x,'ROUND 3',6,C.ui); ctext(x,'2 - 1',13,C.uiDim);
+  lcd(x,16,23,32,16); lspr(x,PET_LEFT,24,23);
+  // tap zones: left half / right half of the whole screen
+  for(let j=42;j<58;j+=2) px(x,32,j,C.uiFaint);
+  spr(x,['...#','..##','.###','####','.###','..##','...#'],14,45,C.ui);
+  spr(x,['#...','##..','###.','####','###.','##..','#...'],46,45,C.ui);
+  text(x,'TAP',16,54,C.uiDim); text(x,'TAP',38,54,C.uiDim);
+}
+function ambient(x){
+  ctext(x,'10:09',12,C.grey);
+  spr(x,outline(PET_HAPPY),24,24,C.grey);
+}
+
+const SCREENS = [
+ ['Home — the pet is hungry', 'Pet LCD in the centre, activity ring around it. The speech bubble and the pulsing Food icon show the active need; tapping the bubble feeds the pet. Swipe up or turn the bezel for status.', home],
+ ['Food choice screen', 'The Food icon groups two activities, so one tap opens two big buttons (each ≈ 49 dp tall). A third food would just add a third button. Back = left-edge swipe or Back key.', choice],
+ ['Status page', 'Second page of the vertical pager (dots on the right). Hearts, age, weight and discipline in the pixel font.', status],
+ ['Left / Right game', 'The game draws its own 32×16 canvas. Tap the left or right half of the screen to guess; the bezel is optional.', game],
+ ['Quick care from a notification', 'Drawn by Wear OS, so only the pet image and icons are pixel art. [Meal] and [Snack] feed the pet without opening the app.', null],
+ ['Ambient (always-on)', 'Black screen, pet as a grey outline, clock only; redrawn about once a minute. The first tap only wakes the watch.', ambient],
+];
+
+const grid=document.getElementById('grid');
+SCREENS.forEach(([title,desc,fn])=>{
+  const cell=document.createElement('div'); cell.className='cell';
+  cell.innerHTML=`<div class="watch"><div class="strap top"></div><div class="strap bot"></div><div class="case"><div class="btn home"></div><div class="btn back"></div><div class="bezel"><div class="screen"></div></div></div></div><div class="cap"><b>${title}</b><span>${desc}</span></div>`;
+  const scr=cell.querySelector('.screen');
+  if(fn){ const [c,x]=mk(); x.fillStyle=C.bg; x.fillRect(0,0,c.width,c.height); fn(x); scr.appendChild(c); }
+  else {
+    const pet=document.createElement('canvas'); pet.width=18*4; pet.height=18*4; const p=pet.getContext('2d'); p.fillStyle=C.lcdBg; p.fillRect(0,0,72,72);
+    PET.forEach((r,j)=>[...r].forEach((ch,i)=>{ p.fillStyle= ch==='#'?C.lcdOn:C.lcdGhost; p.fillRect((i+1)*4,(j+1)*4,3,3); }));
+    const ic=(a)=>{ const c=document.createElement('canvas'); c.width=9; c.height=9; const q=c.getContext('2d'); q.fillStyle='#e6f0c8'; a.forEach((r,j)=>[...r].forEach((ch,i)=>{ if(ch==='#') q.fillRect(i,j,1,1); })); return c; };
+    scr.innerHTML=`<div class="notif"><div class="time">10:09</div><div class="card"><div class="app"><i></i>Pip · now</div><div class="title">Pip is hungry!</div><div class="text">0 of 4 hunger hearts left</div><div class="pic"></div></div><div class="actions"><div class="act" id="a1"> Meal</div><div class="act" id="a2"> Snack</div></div></div>`;
+    scr.querySelector('.pic').appendChild(pet);
+    scr.querySelector('#a1').prepend(ic(I.food)); scr.querySelector('#a2').prepend(ic(I.snack));
+  }
+  grid.appendChild(cell);
+});
+</script>
+</body></html>
