@@ -1,6 +1,6 @@
 # Architecture proposal: retro virtual pet for Wear OS + Android
 
-> **Status:** proposal, revision 3 (2026-12-15). Revision 2 cut the design to four modules. This revision keeps those four modules and sets **ease of adding and changing things** as the top priority. It builds on `research/10-implementation-spec.md` ("spec 10") and `research/20–25` (Wear OS platform facts); references like "23 §7" point to those files. §14 lists what changed from revision 2 and why.
+> **Status:** proposal, revision 3 (2026-12-15). Revision 2 cut the design to four modules. This revision keeps those four modules and sets **ease of adding and changing things** as the top priority. It builds on `research/10-implementation-spec.md` ("spec 10") and `research/20–25` (Wear OS platform facts); references like "23 §7" point to those files. §15 lists what changed from revision 2 and why.
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -43,7 +43,7 @@ flowchart TB
         D_PETS["pets/ID/<br/>pet.json + *.sprite"]
         D_ACT["activities/<br/>snack.json · meal.json · …"]
         D_GAMES["games/ID/<br/>game.json + *.sprite"]
-        D_UX["reactions.json · themes/"]
+        D_UX["needs.json · reactions.json<br/>themes/ · icons/ · fonts/"]
     end
 
     subgraph CORE[":core — pure Kotlin, no Android"]
@@ -52,15 +52,15 @@ flowchart TB
         CAT["Catalog.kt — the one code registry<br/>rules · checks · code activities · games ·<br/>custom conditions and effects"]
         LANG["Shared vocabulary<br/>Condition · Effect · Var"]
         ENGINE["PetEngine<br/>runs the pet's ruleset<br/>advanceTo · apply · nextEventAt"]
-        LCDF["LCD renderer → 32×16 LcdFrame"]
+        LCDF["Pixel renderer → PixelFrame<br/>pet LCD · game canvases"]
     end
 
     subgraph SHARED[":shared — Android library used by both apps"]
         STORE["PetStore<br/>refresh() · submit(Action)"]
         DS[("DataStore<br/>PetState snapshot")]
-        ALARM["CallAlarm + notifications"]
-        REACT["Reaction player<br/>sound · haptic · animation · notification"]
-        VM["PetViewModel · LcdScreen · GameScreen"]
+        ALARM["CallAlarm · CallNotifier<br/>QuickActionReceiver"]
+        REACT["Reaction player<br/>sound · haptic · animation"]
+        VM["PetViewModel · GameScreen<br/>retro UI kit (pixel text, icons, LCD)"]
         DEV["Dev panel (debug builds only)<br/>time-warp · edit state · hot-reload · save export"]
     end
 
@@ -114,8 +114,11 @@ content/
     meal.json  snack.json  medicine.json  flush.json  lights.json  discipline.json
   games/
     left-right/  game.json  *.sprite
-  reactions.json             event → sound, haptic, animation, notification
-  themes/classic.json        LCD palette, dot gap, background card
+  needs.json                 what the pet can ask for: bubble icon, quick actions, notification (§8.3)
+  reactions.json             event → sound, haptic, animation
+  icons/                     UI icons as .sprite files
+  fonts/                     pixel font glyph sheet
+  themes/retro.json          palette, pixel grid size, LCD effect (dot gap, ghosting), background
 
 core/src/main/kotlin/…
   model/      PetState, Action, PetEvent, Var
@@ -123,9 +126,9 @@ core/src/main/kotlin/…
   content/    ContentLoader, Content, Validator, sprite parser
   engine/     PetEngine, Ruleset runner
   catalog/    Catalog.kt + one file per code block (rules, checks, games, custom conditions)
-  lcd/        LcdFrame composition
+  pixel/      PixelFrame composition (pet LCD, game canvases)
 core/src/test/…
-  contract/     auto-generated tests over every content item (§10)
+  contract/     auto-generated tests over every content item (§11)
   scenarios/    scenario DSL tests: the behaviour we want (the first ones seeded from spec 10 §12.1)
   balance/      balance report runner
   saves/        golden save fixtures, one folder per released schema version
@@ -145,7 +148,7 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
 // content/pets/forest-mossling/pet.json
 {
   "id": "forest:mossling",
-  "replaces": [],                       // old ids that should load as this pet (§8)
+  "replaces": [],                       // old ids that should load as this pet (§9)
   "stage": "CHILD",
   "params": {                           // every key required; field list seeded from spec 10 §4.2
     "wakeHour": 9, "sleepHour": 20,
@@ -215,10 +218,12 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
   "id": "classic:left-right",
   "logic": "classic:left-right",          // MiniGame class id in Catalog
   "menu": { "icon": "game", "order": 1 },
+  "canvas": { "w": 32, "h": 16 },          // the game's own pixel canvas (§8.6)
+  "inputs": ["tap"],                       // "tap" is mandatory; "rotate" is optional
   "refuseIf": { "type": "any", "of": [ { "type": "flag", "name": "sick" },
                                        { "type": "flag", "name": "misbehaving" } ] },
   "params": { "rounds": 5, "winsNeeded": 3 },
-  "rewards": [                             // spec 10 §7.1
+  "rewards": [                             // seeded from spec 10 §7.1
     { "type": "add", "name": "weight", "by": -1, "min": 0 },
     { "type": "if", "cond": { "type": "score", "min": 3 },
       "then": [ { "type": "add", "name": "happy", "by": 4, "max": 15 },
@@ -275,13 +280,13 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
 ```jsonc
 // content/reactions.json — how each engine event looks, sounds and feels
 {
-  "Called":  { "sound": "call", "haptic": "attention", "notify": "pet_call", "animation": "call" },
+  "Called":  { "sound": "call", "haptic": "attention", "animation": "call" },   // what to offer: needs.json
   "Evolved": { "sound": "evolve", "haptic": "confirm", "animation": "evolve-fade" },
   "Refused": { "sound": "refuse", "haptic": "reject",  "animation": "shake-head" }
 }
 ```
 
-Notification texts are Android string keys, so they stay translatable. A theme file holds the LCD palette, dot gap, ghosting and background card (spec 10 §9.6).
+Notification texts in `needs.json` are Android string keys, so they stay translatable. A theme file holds the palette, the pixel grid size, the LCD effect (dot gap, ghosting) and the background; icons and the pixel font are sprites in `icons/` and `fonts/` (§8.5).
 
 ---
 
@@ -379,7 +384,7 @@ classDiagram
 
 - **Names resolve in one place.** A `Stats.kt` file maps each built-in name to a typed `PetState` field, so engine rules keep typed, fast field access. Content-declared variables live in `PetState.vars: Map<String, Int>`, with defaults and bounds from the ruleset.
 - **Closed on purpose:** about eight condition types and five effect types, with no loops and no arithmetic expressions. Anything more complex is a `custom`/`code` block in Kotlin, referenced by id. This keeps the vocabulary from growing into a scripting language.
-- **Effects are deterministic and pure.** The interpreter returns a new state plus events. It never calls Android, so effects are testable on the JVM and replay identically on another device (§11).
+- **Effects are deterministic and pure.** The interpreter returns a new state plus events. It never calls Android, so effects are testable on the JVM and replay identically on another device (§12).
 
 ---
 
@@ -408,12 +413,12 @@ interface CodeActivity    { val id: String; fun perform(s: PetState, ctx: RuleCt
 interface CustomCondition { val id: String; fun test(s: PetState, ctx: RuleCtx): Boolean }
 interface CustomEffect    { val id: String; fun apply(s: PetState, ctx: RuleCtx): Step }
 
-interface MiniGame<G> {                      // pure state machine on the 32×16 LCD, buttons A/B/C
+interface MiniGame<G> {                      // pure state machine on its own pixel canvas
     val id: String
     fun start(pet: PetState, params: JsonObject, rng: Rng): G
-    fun onButton(g: G, button: Button): G
+    fun onInput(g: G, input: GameInput): G   // tap at canvas x,y · rotary steps · back (§8.6)
     fun onTick(g: G): G                      // fixed 30 Hz game tick, so games stay deterministic
-    fun frame(g: G): LcdFrame
+    fun frame(g: G): PixelFrame              // canvas-sized, as declared in game.json
     fun result(g: G): GameResult?            // null while running; rewards come from game.json
 }
 ```
@@ -439,7 +444,7 @@ flowchart LR
     R3 -. "Stop: asleep freezes the rest" .-> SCH
 ```
 
-**Custom UI for a game (optional).** By default one generic `GameScreen` shows any game's LCD frames and maps two tap zones to A/B and system back to C (24 R2). A game that needs richer touch UI adds one entry to `GameUiOverrides` in `:shared`: `mapOf("forest:rhythm" to { g -> RhythmScreen(g) })`.
+**Custom UI for a game (optional).** By default one generic `GameScreen` shows any game's frames and turns touches, rotary steps and back into `GameInput` (§8.6). A game that needs something the generic screen can't do adds one entry to `GameUiOverrides` in `:shared`: `mapOf("forest:rhythm" to { g -> RhythmScreen(g) })`.
 
 ---
 
@@ -468,11 +473,157 @@ The runtime is as in revision 2:
 - `PetStore.refresh()` / `submit(Action)` is the only way to read or change the pet, with DataStore `updateData` serialising writers.
 - Every entry point (Activity, Tile, Complication, alarm, boot) catches up, saves and schedules **one** wake-up from `nextEventAt`: an exact alarm when `SCHEDULE_EXACT_ALARM` is granted, else `setAndAllowWhileIdle` (23 §5.3, §7.3).
 - Nothing runs in the background (23 §7).
-- The engine's `PetEvent`s go to the **reaction player**, which looks them up in `reactions.json`. The alarm receiver turns `Called` into a notification the same way.
+- The engine's `PetEvent`s go to the **reaction player**, which looks them up in `reactions.json`.
+- After every change, `CallNotifier.sync(state)` posts, updates or cancels the call notification, with quick-care buttons taken from `needs.json` (§8.4).
 
 ---
 
-## 8. Changing things without fear
+## 8. Interaction: direct touch, retro look everywhere
+
+**Decisions (2026-12-16):**
+- **Direct touch only.** There are no emulated A/B/C buttons and no selection cursor: you tap what you want.
+- **Quick care from notifications.** The pet's call notification has action buttons that care for the pet without opening the app.
+- **Retro look on every screen.** Menus, text, icons and dialogs are all pixel art, not only the pet's LCD.
+
+Open: gestures on the pet itself, such as stroking it or swiping poop away, are not included for now. If wanted later, they are extra inputs on the home screen that submit the same `Action`s.
+
+### 8.1 Inputs and their jobs
+
+| Input | Job | Required? |
+|---|---|---|
+| **Tap** | Everything: care, choices, games, dialogs | **Yes — the only required input** |
+| **Vertical swipe** | Move between home, status pages and settings; scroll lists | Yes (with rotary as an alternative) |
+| **Rotary** (Watch5 Pro touch bezel; crowns and physical bezels on other watches) | Same as vertical swipe; games may also use it | No: the touch bezel can be switched off (24 §1) |
+| **Back** (left-edge swipe, Back key) | Close the current screen; at home, leave the app. Handled with `BackHandler` / Navigation 3, never with key events (24 §4) | Yes (system) |
+| **Notification action buttons** | Quick care (§8.4) | No |
+| Not used | Horizontal swipes in the UI (they fight the system back swipe), long-press (hidden), multi-touch, wrist gestures, stem buttons, the Home key (never delivered to apps) | — |
+
+### 8.2 Screen map
+
+```mermaid
+flowchart TB
+    subgraph PAGER["Vertical pager — swipe or rotary"]
+        direction TB
+        HOME["Home<br/>pet LCD · activity ring · need bubble · pixel clock"]
+        STATUS["Status pages<br/>hearts · weight · age · discipline"]
+        SETTINGS["Settings<br/>sound · haptics · large pixels · new egg"]
+        HOME --- STATUS --- SETTINGS
+    end
+    HOME -- "tap icon, group has one activity" --> DONE["Action applied in place<br/>animation + haptic"]
+    HOME -- "tap icon, group has several" --> CHOICE["Choice screen<br/>one big pixel button per activity"]
+    CHOICE -- "tap" --> DONE
+    HOME -- "tap need bubble" --> DONE
+    HOME -- "tap pet" --> PEEK["Status overlay, 2 s"]
+    HOME -- "tap game icon" --> GAME["Game<br/>(game list first if several)"]
+    GAME --> RESULT["Result screen"] --> HOME
+    SETTINGS -- "new egg" --> CONFIRM["Pixel confirm dialog"]
+    NOTIF["Call notification"] -- "tap body" --> HOME
+    NOTIF -- "action button" --> STORE["PetStore.submit<br/>(no screen opens)"]
+    TILE["Tile · complication"] -- "tap" --> HOME
+```
+
+Back from any screen returns towards home; back on home leaves the app.
+
+### 8.3 The home screen
+
+- **Layout.** The pet's LCD sits in the centre of the round screen. Up to eight activity icons sit on a ring around it, on the top and bottom arcs. The ring is **generated from content**: one icon per `menu.group` (§4.2), in `order`. If content defines more groups than fit, the last slot becomes "more" and opens a list.
+- **One tap acts.** If a group has one activity (Clean, Medicine), tapping its icon applies it at once. If it has several (Food → Meal or Snack), the tap opens a choice screen with one large pixel button per activity. Adding a third food therefore needs no UI change.
+- **Feedback comes from `reactions.json`.** Success plays the activity's animation with a `Confirm` haptic. A refusal plays the shake-head animation with a `Reject` haptic. Sound is optional and off by default (the watch speaker is for alerts; 24 R2).
+- **Need bubble.** When the pet has an unmet need (`needs.json`, below), a pixel speech bubble with that need's icon appears next to it. Tapping the bubble runs the need's first quick action, or opens the choice screen if it lists several. Most care becomes a single tap on the thing the pet is asking for.
+- **Tap the pet** to show a status overlay (hearts, age) for two seconds, with a small reaction animation.
+- **No accidental care.** In ambient mode the first tap only wakes the screen, and nothing is tappable while dimmed. Destructive actions (new egg) always ask for confirmation. There are no hidden long-press actions.
+
+Needs are data, written in the shared vocabulary (§5). Rules decide *when* the pet calls; `needs.json` decides *what the player sees and can do about it*:
+
+```jsonc
+// content/needs.json — listed in priority order; the first active need gets the bubble
+{
+  "hungry": { "when": { "type": "stat", "name": "hunger", "max": 0 },
+              "icon": "food",  "quickActions": ["classic:meal", "classic:snack"], "notify": "need_hungry" },
+  "sick":   { "when": { "type": "flag", "name": "sick" },
+              "icon": "medicine", "quickActions": ["classic:medicine"], "notify": "need_sick" },
+  "lights": { "when": { "type": "all", "of": [ { "type": "flag", "name": "asleep" },
+                                               { "type": "flag", "name": "lightsOn" } ] },
+              "icon": "light", "quickActions": ["classic:lights-off"], "notify": "need_lights" },
+  "dirty":  { "when": { "type": "stat", "name": "poops", "min": 1 },
+              "icon": "flush", "quickActions": ["classic:flush"] },
+  "bored":  { "when": { "type": "stat", "name": "happy", "max": 0 },
+              "icon": "game",  "open": "games", "notify": "need_bored" }
+}
+```
+
+`quickActions` name activities; `open` names a screen for needs that can't be met in one tap (a game). A need without `notify` shows the bubble but never notifies.
+
+### 8.4 Quick care from notifications
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant AL as CallAlarm receiver
+    participant S as PetStore
+    participant N as CallNotifier
+    participant W as Watch notification UI
+    actor U as User
+    participant Q as QuickActionReceiver
+
+    AL->>S: refresh()
+    S-->>AL: Step(state, [Called])
+    S->>N: sync(state)
+    N->>W: post "Hungry!" + pet image + [Meal] [Snack]
+    U->>W: tap [Meal]
+    W->>Q: PendingIntent (activity id)
+    Q->>S: submit(Action.Do("classic:meal"))  (inside goAsync)
+    S-->>Q: Step(state', [Animation])
+    S->>N: sync(state')
+    N->>W: "Ate a meal" (auto-dismiss) or cancel
+```
+
+- **The notification is a projection of state, like the tile.** `CallNotifier.sync(state)` runs after **every** `PetStore` change, from the app, the alarm or a quick action. It is the single place that posts, updates or cancels the call notification. Feeding the pet in the app clears the notification, and a stale "Hungry!" never stays up.
+- **The buttons come from data.** They list the `quickActions` of the active needs that have `notify`, at most three. Each is an immutable `PendingIntent` to `QuickActionReceiver`, which uses `goAsync()` to call `PetStore.submit(Action.Do(id))`. That is the same path a tap in the app takes.
+- **Acting on an old notification is safe.** `submit` catches up first, so if the pet was already fed, the action is refused exactly as it would be in the app. The notification then updates to show the current state.
+- **Games are not quick actions.** A need whose answer is a game uses `open`: tapping the notification opens the app on that screen.
+- **Retro look, within limits.** Wear OS draws notifications with system UI. We supply a pixel-art large icon (the pet's current LCD frame rendered to a bitmap) and a pixel-style small icon; the text uses the system font.
+- **Permissions.** `POST_NOTIFICATIONS` (Wear OS 4 / API 33 and later) and the exact-alarm permission are requested on a retro onboarding screen at first launch, explaining why. Without them the pet still works; reminders just come later or not at all.
+- **One device notifies.** Once `PetSync` exists (§12), only the device that simulates the pet posts call notifications.
+- **Tile and complication** show the pet as glances and open the app on tap. If tile quick actions are wanted later, they can reuse `QuickActionReceiver`.
+
+### 8.5 A retro UI kit instead of Material
+
+Every screen is built from a small set of retro components in `:shared` (`ui/retro/`):
+- `RetroScreen`: round clip, background and pixel grid.
+- `PixelText`: text drawn with a bitmap font.
+- `PixelIcon`, `PixelButton`, `PixelBubble`, `PixelHearts`, `PixelClock` (replaces `TimeText`), `PixelDialog`.
+- `LcdView`: the pet's LCD.
+
+Material components are not used for visuals. Wear Compose foundation still provides navigation, the vertical pager, rotary scrolling and swipe-to-dismiss underneath.
+
+- **One pixel grid for everything.** The theme sets `gridSize`, the number of logical pixels across the screen. Every component draws whole logical pixels with nearest-neighbour scaling, so icons, text and the LCD line up. With about 64 logical pixels across the Watch5 Pro's 450 px, a logical pixel is 7 px. A 12×12 icon with 1 px of padding is then 98 px, about 49 dp, which meets the 48 dp touch-target minimum (24 §2). The real dp width still has to be measured on the watch (20 §4). The phone uses the same grid with bigger pixels.
+- **Restyling is data.** Icons are `.sprite` files in `content/icons/`, the font is a glyph sheet in `content/fonts/`, and palette, grid size and LCD effect (dot gap, ghosting) are in `themes/*.json`. All of them hot-reload (§10).
+- **Text stays translatable.** Strings live in Android resources and are drawn with the pixel font. The validator checks that every character used by every string exists in the font, so a missing glyph is a build error, not a blank square.
+- **Accessibility.** Every retro component sets Compose semantics (`contentDescription`, role, state), so TalkBack reads the pixel UI. A **"large pixels"** setting enlarges the grid, which stands in for the system font scale. **Reduce motion** stops idle animations.
+- **Ambient.** A black screen with the pet as an outline frame, no icons, redrawn about once a minute (23 §4).
+- **Tile and complication.** ProtoLayout cannot draw custom fonts, so the tile shows pre-rendered retro bitmaps (pet frame, hearts) as image resources. The complication uses the image complication types.
+
+### 8.6 Game input
+
+Games take a small `GameInput` instead of buttons:
+
+```kotlin
+sealed interface GameInput {
+    data class Tap(val x: Int, val y: Int) : GameInput   // in the game's own canvas pixels
+    data class Rotate(val steps: Int) : GameInput        // only if the game declares "rotate"
+    data object Back : GameInput                         // quit: no rewards, no costs
+}
+```
+
+- `game.json` declares its canvas size and inputs (§4.3). The generic `GameScreen` scales the canvas into the round screen and converts each touch into canvas coordinates. Most games therefore need no UI code.
+- **Every game must be playable with taps alone**; the validator enforces it. Rotary is an optional extra.
+- Left/Right becomes "tap the left or right half of the canvas".
+- The contract-test fuzzer (§11) drives each game with random inputs of the kinds it declares.
+
+---
+
+## 9. Changing things without fear
 
 | Risk when changing | Built-in protection |
 |---|---|
@@ -484,7 +635,7 @@ The runtime is as in revision 2:
 
 ---
 
-## 9. The fast feedback loop
+## 10. The fast feedback loop
 
 **Dev panel** (debug builds only, in `:shared`, on watch and phone):
 - **Time-warp** ×1 / ×60 / ×600 and **"skip to next event"** (uses `nextEventAt`). Real elapsed time is what feeds catch-up, so warping is just a different `now()` for `PetStore`. The in-game time of day is unaffected.
@@ -522,22 +673,23 @@ flowchart LR
 
 ---
 
-## 10. Automatic checks for every addition
+## 11. Automatic checks for every addition
 
 These **contract tests** in `:core` iterate over everything loaded, so a new pet, activity, game or rule is covered the moment it exists:
 
 - **Content:** unique ids; every referenced id exists (pets, sprites, animations, catalog code); every condition and effect names a known stat, variable or flag; every variable is declared; value ranges are sane.
+- **Needs and UI content:** every need's quick actions and `open` screen exist; every icon fits its slot on the pixel grid; every character of every string exists in the pixel font.
 - **Evolution graph:** every pet is reachable from its ruleset's `start`, and every non-final pet has a fallback row (no dead ends). Unreachable rows, hidden behind an unconditional row, are flagged.
 - **Sprites:** sizes fit the LCD and frame dimensions are consistent per animation.
 - **Golden LCD frames:** every pet × animation and every game's first frames are rendered to text snapshots. A diff appears in review when art or rendering changes.
-- **Games:** random-button fuzzing with fixed seeds must always finish and return a `GameResult`. Rewards are applied to a sample pet and validated.
+- **Games:** every game declares `tap` among its inputs; random-input fuzzing (taps anywhere on the canvas, plus rotary if declared) with fixed seeds must always finish and return a `GameResult`. Rewards are applied to a sample pet and validated.
 - **Rulesets:** every ruleset is complete (all keys present, every rule and check id in the catalog), and a readable diff against `core:standard` is printed for review; for every ruleset, catch-up stays deterministic and split-invariant (catching up in two parts gives the same state as in one, as in spec 10's V15).
 - **Catalog hygiene:** a warning for code blocks no content uses, and an error for ids used by content but missing from the catalog.
 - **Scenario tests:** the behaviour we want, written in the scenario DSL. The first ones are adapted from spec 10 §12.1; they change whenever we deliberately change the design.
 
 ---
 
-## 11. Networking: same three seams, now with content identity
+## 12. Networking: same three seams, now with content identity
 
 Nothing is built for networking yet. Revision 2's seams remain:
 - a serialisable `Action` with a UUID, and `PetStore.submit` as the single entry point;
@@ -552,7 +704,7 @@ This revision adds two things that make networked features easier:
 
 ---
 
-## 12. Cookbook
+## 13. Cookbook
 
 | I want to… | Touch | Code? | Get automatically |
 |---|---|---|---|
@@ -563,29 +715,31 @@ This revision adds two things that make networked features easier:
 | Add a counter or flag for content to use | `vars` in the ruleset | No | Save default, bounds, reset rule |
 | Add an activity with unusual logic | `CodeActivity` class + `Catalog` line + activity JSON with `"code"` | Yes, one class | Menu, reactions, validation |
 | Add a new kind of evolution condition | `CustomCondition` + `Catalog` line, used as `{ "type": "custom", "id": … }` | Yes, one class | Usable in every content file |
-| Add a game | `MiniGame` class + `Catalog` line + `content/games/<id>/` | Yes, one class | Generic game screen, fuzzing, golden frames, rewards from data |
+| Add a game | `MiniGame` class + `Catalog` line + `content/games/<id>/` | Yes, one class | Generic game screen with touch-to-canvas mapping, fuzzing, golden frames, rewards from data |
+| Add a need, or change what the pet asks for | `needs.json` | No | Bubble, quick-care buttons in the notification, validation |
+| Change a UI icon or the font | `content/icons/`, `content/fonts/` | No | Glyph-coverage and size checks, hot-reload |
 | Add a mechanic | `MinuteRule` / `SchedulerCheck` + `Catalog` line + its id in a (copied) ruleset file | Yes, one class | Determinism checks; other modes untouched |
 | Add a game mode (easy, hardcore, an event) | Copy a ruleset file and edit it | No | All ruleset checks |
-| Change sounds, haptics or notifications | `reactions.json` | No | — |
+| Change sounds, haptics or animations for an event | `reactions.json` | No | — |
 | Change the look | `themes/<id>.json` | No | Previews |
 | Rename or retire a pet | `replaces` on the successor | No | Save-fixture protection |
 | Change the save format | Field with default; `Migration` if needed | Small | Golden save fixtures |
 
 ---
 
-## 13. Build order
+## 14. Build order
 
 1. **`:core` vocabulary and loader first:** Condition, Effect, vars, ContentLoader, Validator and text sprites. Then the rule blocks plus `standard.json` (seeded from spec 10), the first pets and activities as data, and Left/Right. Gate: the first scenario tests green.
 2. **Test harness:** contract tests, scenario DSL, golden frames, balance report. From here on, every addition is covered for free.
-3. **`:shared` + `:wear`:** PetStore, LCD, data-driven menu, generic game screen, reactions, **dev panel with time-warp and hot-reload**. Ship standalone.
-4. Tile, complication, alarm and notifications.
+3. **`:shared` + `:wear`:** PetStore, the **retro UI kit** (pixel grid, font, icons, LCD view), the home screen with its data-driven activity ring and need bubble, choice screens, generic game screen, reactions, **dev panel with time-warp and hot-reload**. Ship standalone.
+4. Alarm, `CallNotifier` with **quick-care buttons** and `QuickActionReceiver`, onboarding for the notification and alarm permissions; then tile and complication as retro bitmaps.
 5. `:mobile` running the same content.
 6. New content, games and rulesets, each as data or one class.
-7. `PetSync` over the Data Layer, then peer features (§11).
+7. `PetSync` over the Data Layer, then peer features (§12).
 
 ---
 
-## 14. What changed from revision 2, and why
+## 15. What changed from revision 2, and why
 
 | Revision 2 | Now | Why it makes adding and changing easier |
 |---|---|---|
@@ -594,7 +748,9 @@ This revision adds two things that make networked features easier:
 | Game rewards in Kotlin (`reward()`) | Rewards as effects in `game.json` | Game balance and new unlocks change without code |
 | A monolithic engine; "a new mechanic = edit engine lines" | Named rule blocks listed in complete, self-contained ruleset files (no inheritance), seeded from spec 10 but free to change | New mechanics and modes are data edits plus at most one class, and the order is visible in one file |
 | New counter = new `PetState` field | Declared `vars` with defaults, bounds and reset rules | New progression and unlock ideas need no code or schema change |
-| Feedback in UI code | `reactions.json` | Sound, haptic and notification tweaks are data |
+| Feedback in UI code | `reactions.json` | Sound, haptic and animation tweaks are data |
+| Games driven by the toy's A/B/C buttons on the 32×16 LCD | Direct touch: `GameInput` (tap at canvas coordinates, optional rotary, back) on a canvas each game declares | Games are designed for a touchscreen, and a new game needs no screen code |
+| No interaction design | §8: direct touch only, a data-driven home screen and need bubble (`needs.json`), quick care from notifications through the same `PetStore.submit`, and a retro UI kit driven by content | New activities, needs, icons and fonts show up in the UI with no UI code |
 | PNG sprites converted at build time | Text `.sprite` files (PNG import tool optional) | Readable diffs; hot-reloadable; parsed in pure Kotlin |
 | Tests written by hand; spec 10's conformance vectors as the gate | Contract tests over all content, golden frames, game fuzzing, scenario DSL, balance report | Every addition is covered by default |
 | No dev tooling | Dev panel: time-warp, skip-to-event, state editor, hot-reload, save export | Seconds instead of hours to see a change on the watch |
