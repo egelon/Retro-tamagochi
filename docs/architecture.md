@@ -2,7 +2,7 @@
 
 > **Status:** proposal, revision 3 (2026-12-15). Revision 2 cut the design to four modules. This revision keeps those four modules and sets **ease of adding and changing things** as the top priority. It builds on `research/10-implementation-spec.md` ("spec 10") and `research/20–25` (Wear OS platform facts); references like "23 §7" point to those files. §15 lists what changed from revision 2 and why.
 >
-> **Renamed 2026-12-17:** `PetEngine` is now `GameEngine` and `PetStore` is now `PetRepository`. Only the names changed; their jobs are the same.
+> **Renamed 2026-12-17:** `PetEngine` is now `PetSimulation` and `PetStore` is now `PetRepository`. Only the names changed; their jobs are the same.
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -53,7 +53,7 @@ flowchart TB
         VALID["Validator<br/>ids · references · graph · sprites · variables"]
         CAT["Catalog.kt — the one code registry<br/>rules · checks · code activities · games ·<br/>custom conditions and effects"]
         LANG["Shared vocabulary<br/>Condition · Effect · Var"]
-        ENGINE["GameEngine<br/>runs the pet's ruleset<br/>advanceTo · apply · nextEventAt"]
+        ENGINE["PetSimulation<br/>runs the pet's ruleset<br/>advanceTo · apply · nextEventAt"]
         LCDF["Pixel renderer → PixelFrame<br/>pet LCD · game canvases"]
     end
 
@@ -126,7 +126,7 @@ core/src/main/kotlin/…
   model/      PetState, Action, PetEvent, Var
   lang/       Condition, Effect (the shared vocabulary) + interpreter
   content/    ContentLoader, Content, Validator, sprite parser
-  engine/     GameEngine, Ruleset runner
+  engine/     PetSimulation, Ruleset runner
   catalog/    Catalog.kt + one file per code block (rules, checks, games, custom conditions)
   pixel/      PixelFrame composition (pet LCD, game canvases)
 core/src/test/…
@@ -464,7 +464,7 @@ data class PetState(
     val lastProcessedEpochMs: Long,
 )
 
-class GameEngine(private val content: Content, private val catalog: Catalog) {
+class PetSimulation(private val content: Content, private val catalog: Catalog) {
     fun advanceTo(s: PetState, now: Long): Step             // spec 10 §3.6 catch-up via the pet's ruleset
     fun apply(s: PetState, a: Action, now: Long): Step      // advanceTo(now), then the action
     fun nextEventAt(s: PetState, now: Long): Long?          // forward-simulate a copy with no input
