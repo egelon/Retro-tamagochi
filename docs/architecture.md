@@ -2,6 +2,8 @@
 
 > **Status:** proposal, revision 3 (2026-12-15). Revision 2 cut the design to four modules. This revision keeps those four modules and sets **ease of adding and changing things** as the top priority. It builds on `research/10-implementation-spec.md` ("spec 10") and `research/20–25` (Wear OS platform facts); references like "23 §7" point to those files. §15 lists what changed from revision 2 and why.
 >
+> **Renamed 2026-12-17:** `PetEngine` is now `GameEngine` and `PetStore` is now `PetRepository`. Only the names changed; their jobs are the same.
+>
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
 ## 1. What "10× easier to add and change" means here
@@ -29,7 +31,7 @@ Five principles produce those numbers:
 4. **Change without fear.** Stable ids, aliases, versioned saves, and scenario tests that state the behaviour we want. When we change our minds, we update the test in the same commit.
 5. **A fast feedback loop.** Time-warp, a dev panel, content hot-reload, auto-generated previews and a JVM balance report. Seeing a change should take seconds, not a day of real time.
 
-Revision 2's good parts are kept: four Gradle modules, a pure deterministic engine, a single `PetStore`, no background process, and the three networking seams.
+Revision 2's good parts are kept: four Gradle modules, a pure deterministic engine, a single `PetRepository`, no background process, and the three networking seams.
 
 ---
 
@@ -51,12 +53,12 @@ flowchart TB
         VALID["Validator<br/>ids · references · graph · sprites · variables"]
         CAT["Catalog.kt — the one code registry<br/>rules · checks · code activities · games ·<br/>custom conditions and effects"]
         LANG["Shared vocabulary<br/>Condition · Effect · Var"]
-        ENGINE["PetEngine<br/>runs the pet's ruleset<br/>advanceTo · apply · nextEventAt"]
+        ENGINE["GameEngine<br/>runs the pet's ruleset<br/>advanceTo · apply · nextEventAt"]
         LCDF["Pixel renderer → PixelFrame<br/>pet LCD · game canvases"]
     end
 
     subgraph SHARED[":shared — Android library used by both apps"]
-        STORE["PetStore<br/>refresh() · submit(Action)"]
+        STORE["PetRepository<br/>refresh() · submit(Action)"]
         DS[("DataStore<br/>PetState snapshot")]
         ALARM["CallAlarm · CallNotifier<br/>QuickActionReceiver"]
         REACT["Reaction player<br/>sound · haptic · animation"]
@@ -124,7 +126,7 @@ core/src/main/kotlin/…
   model/      PetState, Action, PetEvent, Var
   lang/       Condition, Effect (the shared vocabulary) + interpreter
   content/    ContentLoader, Content, Validator, sprite parser
-  engine/     PetEngine, Ruleset runner
+  engine/     GameEngine, Ruleset runner
   catalog/    Catalog.kt + one file per code block (rules, checks, games, custom conditions)
   pixel/      PixelFrame composition (pet LCD, game canvases)
 core/src/test/…
@@ -462,7 +464,7 @@ data class PetState(
     val lastProcessedEpochMs: Long,
 )
 
-class PetEngine(private val content: Content, private val catalog: Catalog) {
+class GameEngine(private val content: Content, private val catalog: Catalog) {
     fun advanceTo(s: PetState, now: Long): Step             // spec 10 §3.6 catch-up via the pet's ruleset
     fun apply(s: PetState, a: Action, now: Long): Step      // advanceTo(now), then the action
     fun nextEventAt(s: PetState, now: Long): Long?          // forward-simulate a copy with no input
@@ -470,7 +472,7 @@ class PetEngine(private val content: Content, private val catalog: Catalog) {
 ```
 
 The runtime is as in revision 2:
-- `PetStore.refresh()` / `submit(Action)` is the only way to read or change the pet, with DataStore `updateData` serialising writers.
+- `PetRepository.refresh()` / `submit(Action)` is the only way to read or change the pet, with DataStore `updateData` serialising writers.
 - Every entry point (Activity, Tile, Complication, alarm, boot) catches up, saves and schedules **one** wake-up from `nextEventAt`: an exact alarm when `SCHEDULE_EXACT_ALARM` is granted, else `setAndAllowWhileIdle` (23 §5.3, §7.3).
 - Nothing runs in the background (23 §7).
 - The engine's `PetEvent`s go to the **reaction player**, which looks them up in `reactions.json`.
@@ -520,7 +522,7 @@ flowchart TB
     GAME --> RESULT["Result screen"] --> HOME
     SETTINGS -- "new egg" --> CONFIRM["Pixel confirm dialog"]
     NOTIF["Call notification"] -- "tap body" --> HOME
-    NOTIF -- "action button" --> STORE["PetStore.submit<br/>(no screen opens)"]
+    NOTIF -- "action button" --> STORE["PetRepository.submit<br/>(no screen opens)"]
     TILE["Tile · complication"] -- "tap" --> HOME
 ```
 
@@ -562,7 +564,7 @@ Needs are data, written in the shared vocabulary (§5). Rules decide *when* the 
 sequenceDiagram
     autonumber
     participant AL as CallAlarm receiver
-    participant S as PetStore
+    participant S as PetRepository
     participant N as CallNotifier
     participant W as Watch notification UI
     actor U as User
@@ -580,8 +582,8 @@ sequenceDiagram
     N->>W: "Ate a meal" (auto-dismiss) or cancel
 ```
 
-- **The notification is a projection of state, like the tile.** `CallNotifier.sync(state)` runs after **every** `PetStore` change, from the app, the alarm or a quick action. It is the single place that posts, updates or cancels the call notification. Feeding the pet in the app clears the notification, and a stale "Hungry!" never stays up.
-- **The buttons come from data.** They list the `quickActions` of the active needs that have `notify`, at most three. Each is an immutable `PendingIntent` to `QuickActionReceiver`, which uses `goAsync()` to call `PetStore.submit(Action.Do(id))`. That is the same path a tap in the app takes.
+- **The notification is a projection of state, like the tile.** `CallNotifier.sync(state)` runs after **every** `PetRepository` change, from the app, the alarm or a quick action. It is the single place that posts, updates or cancels the call notification. Feeding the pet in the app clears the notification, and a stale "Hungry!" never stays up.
+- **The buttons come from data.** They list the `quickActions` of the active needs that have `notify`, at most three. Each is an immutable `PendingIntent` to `QuickActionReceiver`, which uses `goAsync()` to call `PetRepository.submit(Action.Do(id))`. That is the same path a tap in the app takes.
 - **Acting on an old notification is safe.** `submit` catches up first, so if the pet was already fed, the action is refused exactly as it would be in the app. The notification then updates to show the current state.
 - **Games are not quick actions.** A need whose answer is a game uses `open`: tapping the notification opens the app on that screen.
 - **Retro look, within limits.** Wear OS draws notifications with system UI. We supply a pixel-art large icon (the pet's current LCD frame rendered to a bitmap) and a pixel-style small icon; the text uses the system font.
@@ -640,7 +642,7 @@ sealed interface GameInput {
 ## 10. The fast feedback loop
 
 **Dev panel** (debug builds only, in `:shared`, on watch and phone):
-- **Time-warp** ×1 / ×60 / ×600 and **"skip to next event"** (uses `nextEventAt`). Real elapsed time is what feeds catch-up, so warping is just a different `now()` for `PetStore`. The in-game time of day is unaffected.
+- **Time-warp** ×1 / ×60 / ×600 and **"skip to next event"** (uses `nextEventAt`). Real elapsed time is what feeds catch-up, so warping is just a different `now()` for `PetRepository`. The in-game time of day is unaffected.
 - **Edit state:** pick species, stage and ruleset; set any stat, variable or flag; set the random seed; raise any event.
 - **Hot-reload content:**
   ```bash
@@ -694,7 +696,7 @@ These **contract tests** in `:core` iterate over everything loaded, so a new pet
 ## 12. Networking: same three seams, now with content identity
 
 Nothing is built for networking yet. Revision 2's seams remain:
-- a serialisable `Action` with a UUID, and `PetStore.submit` as the single entry point;
+- a serialisable `Action` with a UUID, and `PetRepository.submit` as the single entry point;
 - one serialisable, versioned `PetState`;
 - a pure, shared engine.
 
@@ -733,7 +735,7 @@ This revision adds two things that make networked features easier:
 
 1. **`:core` vocabulary and loader first:** Condition, Effect, vars, ContentLoader, Validator and text sprites. Then the rule blocks plus `standard.json` (seeded from spec 10), the first pets and activities as data, and Left/Right. Gate: the first scenario tests green.
 2. **Test harness:** contract tests, scenario DSL, golden frames, balance report. From here on, every addition is covered for free.
-3. **`:shared` + `:wear`:** PetStore, the **retro UI kit** (pixel grid, font, icons, LCD view), the home screen with its data-driven activity ring and need bubble, choice screens, generic game screen, reactions, **dev panel with time-warp and hot-reload**. Ship standalone.
+3. **`:shared` + `:wear`:** PetRepository, the **retro UI kit** (pixel grid, font, icons, LCD view), the home screen with its data-driven activity ring and need bubble, choice screens, generic game screen, reactions, **dev panel with time-warp and hot-reload**. Ship standalone.
 4. Alarm, `CallNotifier` with **quick-care buttons** and `QuickActionReceiver`, onboarding for the notification and alarm permissions; then tile and complication as retro bitmaps.
 5. `:mobile` running the same content.
 6. New content, games and rulesets, each as data or one class.
@@ -752,13 +754,13 @@ This revision adds two things that make networked features easier:
 | New counter = new `PetState` field | Declared `vars` with defaults, bounds and reset rules | New progression and unlock ideas need no code or schema change |
 | Feedback in UI code | `reactions.json` | Sound, haptic and animation tweaks are data |
 | Games driven by the toy's A/B/C buttons on the 32×16 LCD | Direct touch: `GameInput` (tap at canvas coordinates, optional rotary, back) on a canvas each game declares | Games are designed for a touchscreen, and a new game needs no screen code |
-| No interaction design | §8: direct touch only, a data-driven home screen and need bubble (`needs.json`), quick care from notifications through the same `PetStore.submit`, and a retro UI kit driven by content | New activities, needs, icons and fonts show up in the UI with no UI code |
+| No interaction design | §8: direct touch only, a data-driven home screen and need bubble (`needs.json`), quick care from notifications through the same `PetRepository.submit`, and a retro UI kit driven by content | New activities, needs, icons and fonts show up in the UI with no UI code |
 | PNG sprites converted at build time | Text `.sprite` files (PNG import tool optional) | Readable diffs; hot-reloadable; parsed in pure Kotlin |
 | Tests written by hand; spec 10's conformance vectors as the gate | Contract tests over all content, golden frames, game fuzzing, scenario DSL, balance report | Every addition is covered by default |
 | No dev tooling | Dev panel: time-warp, skip-to-event, state editor, hot-reload, save export | Seconds instead of hours to see a change on the watch |
 | Saves versioned only | Tolerant decoding, JSON migrations, golden save fixtures, `replaces` aliases | Renames and schema changes stay safe |
 
-**Kept from revision 2:** four Gradle modules; the pure deterministic engine and catch-up; the single `PetStore`; one wake-up; DataStore; no DI framework (`AppGraph`); the generic LCD game screen; the networking seams; no networking code yet.
+**Kept from revision 2:** four Gradle modules; the pure deterministic engine and catch-up; the single `PetRepository`; one wake-up; DataStore; no DI framework (`AppGraph`); the generic LCD game screen; the networking seams; no networking code yet.
 
 **Costs and risks this revision accepts:**
 - **A small data language to maintain.** It is kept closed (about eight conditions, five effects), with Kotlin as the escape hatch. Watch for pressure to add loops or arithmetic: that pressure means "write a code block".
