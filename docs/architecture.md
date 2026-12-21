@@ -2,7 +2,9 @@
 
 > **Status:** proposal, revision 3 (2026-12-15). Revision 2 cut the design to four modules. This revision keeps those four modules and sets **ease of adding and changing things** as the top priority. It builds on `research/10-implementation-spec.md` ("spec 10") and `research/20–25` (Wear OS platform facts); references like "23 §7" point to those files. §15 lists what changed from revision 2 and why.
 >
-> **Renamed 2026-12-17:** `PetEngine` is now `PetSimulation` and `PetStore` is now `PetRepository`. Only the names changed; their jobs are the same.
+> **Changes since revision 3:**
+> - 2026-12-17: `PetEngine` is renamed `PetSimulation` and `PetStore` is renamed `PetRepository`. Only the names changed; their jobs are the same.
+> - 2026-12-21: the game uses the system clock. There is no in-game clock to set (§7.1).
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -242,7 +244,7 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
 // content/rulesets/standard.json — first version seeded from spec 10 §3.2, §3.3 and §4.1; ours to change
 {
   "id": "core:standard",
-  "minuteRules":     ["core:clockGate", "core:egg", "core:dead", "core:sleepFreeze", "core:napTimer",
+  "minuteRules":     ["core:egg", "core:dead", "core:sleepFreeze", "core:napTimer",
                       "core:needTimers", "core:callWindows", "core:poopTimer", "core:neglect",
                       "core:sickCounter", "core:evolutionTimer"],
   "schedulerChecks": ["core:bedtime", "core:death", "core:evolution", "core:poop", "core:sickness",
@@ -259,7 +261,7 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
 // a full copy of standard.json with three edits (marked ◀)
 {
   "id": "forest:modern",
-  "minuteRules":     ["core:clockGate", "core:egg", "core:dead", "core:sleepFreeze", "core:napTimer",
+  "minuteRules":     ["core:egg", "core:dead", "core:sleepFreeze", "core:napTimer",
                       "core:needTimers", "core:callWindows", "core:poopTimer",
                       "forest:loneliness",                                                   // ◀ new rule
                       "core:neglect", "core:sickCounter", "core:evolutionTimer"],
@@ -397,7 +399,7 @@ Kotlin is needed only for **rules, scheduler checks, games, unusual activities, 
 ```kotlin
 // core/catalog/Catalog.kt — the only file you edit to make code visible to content
 object Catalog {
-    val minuteRules = listOf(ClockGate, Egg, Dead, SleepFreeze, NapTimer, NeedTimers, CallWindows,
+    val minuteRules = listOf(Egg, Dead, SleepFreeze, NapTimer, NeedTimers, CallWindows,
                              PoopTimer, Neglect, SickCounter, EvolutionTimer, Loneliness)
     val schedulerChecks = listOf(Bedtime, Death, Evolution, Poop, Sickness, Hunger, Happy,
                                  Discipline, CallTimeouts)
@@ -435,7 +437,7 @@ interface MiniGame<G> {                      // pure state machine on its own pi
 flowchart LR
     subgraph MIN["Every awake minute — ruleset.minuteRules, in file order"]
         direction LR
-        R1["core:clockGate"] --> R2["core:egg"] --> R3["core:sleepFreeze"] --> R4["…"] --> R5["forest:loneliness<br/>(only in forest-modern.json)"] --> R6["core:evolutionTimer"]
+        R2["core:egg"] --> R3["core:sleepFreeze"] --> R4["…"] --> R5["forest:loneliness<br/>(only in forest-modern.json)"] --> R6["core:evolutionTimer"]
     end
     subgraph SCH["Then scheduler passes until quiet — ruleset.schedulerChecks"]
         direction LR
@@ -459,16 +461,18 @@ data class PetState(
     val rulesetId: String,              // "core:standard"
     val species: String,                // "classic:child"
     val params: PetParams,              // live copy of the pet's numbers
-    /* typed fields (first set seeded from spec 10 §2): stats, countdowns, calls, pending event, rng seed, clock … */
+    /* typed fields (first set seeded from spec 10 §2): stats, countdowns, calls, pending event, rng seed … */
     val vars: Map<String, Int> = emptyMap(),
     val lastProcessedEpochMs: Long,
 )
 
 class PetSimulation(private val content: Content, private val catalog: Catalog) {
-    fun advanceTo(s: PetState, now: Long): Step             // spec 10 §3.6 catch-up via the pet's ruleset
-    fun apply(s: PetState, a: Action, now: Long): Step      // advanceTo(now), then the action
-    fun nextEventAt(s: PetState, now: Long): Long?          // forward-simulate a copy with no input
+    fun advanceTo(s: PetState, now: Now): Step              // spec 10 §3.6 catch-up via the pet's ruleset
+    fun apply(s: PetState, a: Action, now: Now): Step       // advanceTo(now), then the action
+    fun nextEventAt(s: PetState, now: Now): Long?           // forward-simulate a copy with no input
 }
+
+data class Now(val epochMs: Long, val utcOffsetMinutes: Int)   // the system clock, read by PetRepository (§7.1)
 ```
 
 The runtime is as in revision 2:
@@ -477,6 +481,16 @@ The runtime is as in revision 2:
 - Nothing runs in the background (23 §7).
 - The engine's `PetEvent`s go to the **reaction player**, which looks them up in `reactions.json`.
 - After every change, `CallNotifier.sync(state)` posts, updates or cancels the call notification, with quick-care buttons taken from `needs.json` (§8.4).
+
+### 7.1 Time comes from the system clock
+
+**Decision (2026-12-21):** the player never sets a game clock. The pet's time of day is the device's local time, so it goes to bed and wakes up by the watch's own clock.
+
+- **`PetRepository` reads the clock; the simulation doesn't.** On every call it passes `Now(epochMs, utcOffsetMinutes)`: the system time and the device's current offset from UTC, which includes daylight saving time. The simulation works out the hour from these two numbers, so `:core` stays pure and needs no time-zone database.
+- **Elapsed time comes from `epochMs` alone**, which time zones and daylight saving time don't affect. Catch-up still replays every missed minute (spec 10 §3.6).
+- **Missed minutes use the offset in effect now.** After a trip to another time zone or a daylight-saving switch, bedtime and wake-up follow the new local time at once. On such a day the pet may sleep an hour more or less. We accept this; tracking past offsets would need the time-zone database in `:core`.
+- **Changing the system clock.** Setting it back does nothing until real time catches up, because negative elapsed time counts as zero. Setting it forward makes the pet live through that time, with its needs going unmet. We accept this and add no cheat detection for now.
+- **Removed from spec 10:** clock-set mode, `clockOffsetMs`, the "clock not set" state, and the `core:clockGate` minute rule that handled them. Every pet starts with a running clock.
 
 ---
 
@@ -642,7 +656,7 @@ sealed interface GameInput {
 ## 10. The fast feedback loop
 
 **Dev panel** (debug builds only, in `:shared`, on watch and phone):
-- **Time-warp** ×1 / ×60 / ×600 and **"skip to next event"** (uses `nextEventAt`). Real elapsed time is what feeds catch-up, so warping is just a different `now()` for `PetRepository`. The in-game time of day is unaffected.
+- **Time-warp** ×1 / ×60 / ×600 and **"skip to next event"** (uses `nextEventAt`). Real elapsed time is what feeds catch-up, so warping is just a different `Now` for `PetRepository`. The time of day follows the warped clock (§7.1), so warping also reaches bedtime and wake-up.
 - **Edit state:** pick species, stage and ruleset; set any stat, variable or flag; set the random seed; raise any event.
 - **Hot-reload content:**
   ```bash
