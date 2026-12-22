@@ -7,6 +7,7 @@
 > - 2026-12-21: the game uses the system clock. There is no in-game clock to set (§7.1).
 > - 2026-12-22: every event wakes the watch, an open screen refreshes once a minute (§7.2), and the list of actions is fixed (§7.3).
 > - 2026-12-22: what goes in `:shared` and what goes in each app is fixed (§3.1). The phone app ships together with watch–phone sync (§14).
+> - 2026-12-22: animations are built from poses, props, scenes and effects (§4.6). Pets' `animations` become `poses`; activities and reactions name a scene.
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -49,7 +50,7 @@ flowchart TB
         D_PETS["pets/ID/<br/>pet.json + *.sprite"]
         D_ACT["activities/<br/>snack.json · meal.json · …"]
         D_GAMES["games/ID/<br/>game.json + *.sprite"]
-        D_UX["needs.json · reactions.json<br/>themes/ · icons/ · fonts/"]
+        D_UX["needs.json · reactions.json<br/>scenes/ · props/ · themes/ · icons/ · fonts/"]
     end
 
     subgraph CORE[":core — pure Kotlin, no Android"]
@@ -65,7 +66,7 @@ flowchart TB
         STORE["PetRepository<br/>refresh() · submit(Action)"]
         DS[("DataStore<br/>PetState snapshot")]
         ALARM["CallAlarm · CallNotifier<br/>QuickActionReceiver · BootReceiver"]
-        REACT["Reaction player<br/>sound · haptic · animation"]
+        REACT["Reaction player<br/>sound · haptic · scene"]
         VM["PetViewModel · GameScreen<br/>retro UI kit (pixel text, icons, LCD)"]
         DEV["Dev panel (debug builds only)<br/>time-warp · edit state · hot-reload · save export"]
     end
@@ -113,7 +114,7 @@ content/
     easy.json                example mode: a copy of standard.json with gentler numbers
   pets/
     classic-child/
-      pet.json               numbers, evolutions, animations (first pets seeded from spec 10 §4.3, §5.2)
+      pet.json               numbers, evolutions, poses (first pets seeded from spec 10 §4.3, §5.2)
       idle.sprite  eat.sprite  sleep.sprite  …
     forest-mossling/ …
   activities/
@@ -121,7 +122,9 @@ content/
   games/
     left-right/  game.json  *.sprite
   needs.json                 what the pet can ask for: bubble icon, quick actions, notification (§8.3)
-  reactions.json             event → sound, haptic, animation
+  reactions.json             event → sound, haptic, scene
+  scenes/                    feed-meal.json  flush.json  evolve.json  …   short timelines (§4.6)
+  props/                     meal.sprite  syringe.sprite  poop.sprite  skull.sprite  z.sprite  …
   icons/                     UI icons as .sprite files
   fonts/                     pixel font glyph sheet
   themes/retro.json          palette, pixel grid size, LCD effect (dot gap, ghosting), background
@@ -132,7 +135,7 @@ core/src/main/kotlin/…
   content/    ContentLoader, Content, Validator, sprite parser
   engine/     PetSimulation, Ruleset runner
   catalog/    Catalog.kt + one file per code block (rules, checks, games, custom conditions)
-  pixel/      PixelFrame composition (pet LCD, game canvases)
+  pixel/      PixelFrame composition: home view, scene renderer, game canvases (§4.6)
 core/src/test/…
   contract/     auto-generated tests over every content item (§11)
   scenarios/    scenario DSL tests: the behaviour we want (the first ones seeded from spec 10 §12.1)
@@ -191,7 +194,7 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
     "gameThreshold": 8, "gameDelayWin": 1, "gameDelayLoss": 1,
     "bitesPerMeal": 4
   },
-  "animations": {                       // frame lists with durations in milliseconds
+  "poses": {                            // short frame loops of this pet, used by scenes by name (§4.6)
     "idle":  { "frames": ["idle.sprite#0", "idle.sprite#1"], "frameMs": 500 },
     "eat":   { "frames": ["eat.sprite#0", "eat.sprite#1", "eat.sprite#2"], "frameMs": 330 }
   },
@@ -225,7 +228,7 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
   "id": "classic:snack",
   "menu": { "icon": "food", "group": "food", "order": 1 },
   "refuseIf": null,
-  "animation": "eat",
+  "scene": "classic:feed-snack",         // or rows: [{ "when": …, "scene": … }, …, { "scene": … }] (§4.6)
   "effects": [
     { "type": "set", "name": "lastFedSnack", "value": 1 },
     { "type": "add", "name": "happy",  "by": 4, "max": 15 },
@@ -237,8 +240,8 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
 }
 ```
 
-- A **new food or toy** is a copy of this file with other numbers.
-- An activity with genuinely unusual behaviour sets `"code": "classic:discipline"` instead of `effects`. The behaviour is then a Kotlin class in `catalog/` (§6), but the menu entry, icon and animation still come from data.
+- A **new food or toy** is a copy of this file with other numbers, plus a prop sprite and a copied scene if it should look different (§4.6).
+- An activity with genuinely unusual behaviour sets `"code": "classic:discipline"` instead of `effects`. The behaviour is then a Kotlin class in `catalog/` (§6), but the menu entry, icon and scene still come from data.
 - The care menu on watch and phone is **built from the loaded activities**, so a new file appears on both with no UI work.
 
 ### 4.3 A game: code for the play, data for everything around it
@@ -311,13 +314,60 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
 ```jsonc
 // content/reactions.json — how each engine event looks, sounds and feels
 {
-  "Called":  { "sound": "call", "haptic": "attention", "animation": "call" },   // what to offer: needs.json
-  "Evolved": { "sound": "evolve", "haptic": "confirm", "animation": "evolve-fade" },
-  "Refused": { "sound": "refuse", "haptic": "reject",  "animation": "shake-head" }
+  "Called":  { "sound": "call",   "haptic": "attention", "scene": "classic:call" },   // what to offer: needs.json
+  "Evolved": { "sound": "evolve", "haptic": "confirm",   "scene": "classic:evolve" },
+  "Refused": { "sound": "refuse", "haptic": "reject",    "scene": "classic:refuse" }
 }
 ```
 
 Notification texts in `needs.json` are Android string keys, so they stay translatable. A theme file holds the palette, the pixel grid size, the LCD effect (dot gap, ghosting) and the background; icons and the pixel font are sprites in `icons/` and `fonts/` (§8.5).
+
+### 4.6 Animation: poses, props, scenes and effects
+
+**Decision (2026-12-22).** Animations are built from parts while they play, not drawn in advance for every pet and action. Drawing every pet doing every action would multiply the art (20 pets × 10 actions is 200 animations), and a new food would mean redrawing every pet. Instead there are four layers:
+
+| Layer | What it is | Where | Made |
+|---|---|---|---|
+| **Pose** | A short frame loop of one pet: `idle`, `walk`, `eat`, `happy`, `refuse`, `sleep`, `sick`, … | `poses` in `pet.json` | Once per pet |
+| **Prop** | A sprite of something that isn't the pet: food, syringe, poop, skull, Z, stink lines | `content/props/*.sprite` | Once, shared by every pet |
+| **Scene** | A short timeline: which poses, props and effects appear, where, and for how long | `content/scenes/<id>.json` | Once, works for every pet |
+| **Effect** | A whole-screen change over time: fade to black, the flush wipe, invert (lights off), flash, shake | A `ScreenEffect` code block in `Catalog` (§6) | Rarely, in Kotlin |
+
+```jsonc
+// content/scenes/feed-meal.json
+{
+  "id": "classic:feed-meal",
+  "lengthMs": 4000,
+  "tracks": [                                         // drawn in order: later tracks on top
+    { "pet": "eat",   "at": [6, 4] },                 // the current pet, in its "eat" pose
+    { "prop": "meal.sprite", "at": [22, 8], "frames": [0, 1, 2], "frameMs": 1300 }   // the meal being bitten
+  ]
+}
+```
+
+```jsonc
+// content/scenes/evolve.json
+{
+  "id": "classic:evolve",
+  "lengthMs": 6000,
+  "tracks": [
+    { "pet": "idle", "as": "before", "at": [8, 3], "toMs": 4750 },   // the pet as it was before the event
+    { "effect": "core:fade", "fromMs": 750, "toMs": 4750 },
+    { "pet": "happy", "at": [8, 3], "fromMs": 4750 }                  // the new pet
+  ]
+}
+```
+
+- **The scene format is closed**, like the vocabulary (§5). A track has exactly one of `pet` (a pose name), `prop` (a sprite file in `props/`) or `effect` (an effect id). Optional fields: `at` (top-left corner in the pet LCD's pixels), `moveTo` (slides there in a straight line over the track's time), `fromMs` / `toMs` (default: the whole scene), `frames` and `frameMs` for props, and `"as": "before"` to draw the pet as it was before the action or event. There are no conditions, loops or variables in a scene.
+- **Choices are made outside the scene.** An activity's `scene` is either one id, or rows `{ "when": condition, "scene": id }` checked top to bottom like `evolvesTo`, with a last row that has no condition. The conditions are tested on the state before the action. Example: the flush plays the happy ending only if there was poop to clean.
+- **Who uses scenes:** each activity names its scene (§4.2), and each event in `reactions.json` names one (§4.5). The reaction player in `:shared` plays them.
+- **A missing pose falls back to `idle`**, and the validator warns about it so the gap gets drawn. A pet without `idle` is an error.
+- **Rendering is pure.** `:core`'s `pixel/` package turns a scene, the pet and a time in milliseconds into a `PixelFrame`. Scenes therefore get previews and golden frames on the JVM, like everything else (§10, §11).
+- **Reduce motion** shows a scene's last frame instead of playing it.
+
+**The home view** is the living picture on the home screen: the pet wandering, poops on the floor, the skull when sick, Zs when asleep, the dark screen when the lights are off, the egg wobbling. It is code in `pixel/` (`HomeView`), because its layout depends on the pet's state. Every picture it draws is a pose or a prop, so restyling it is still data. Its wandering uses a pattern computed from the time, not the pet's `Rng`, so watching the pet never changes it.
+
+**Games** keep drawing their own frames (§6). `MiniGame.start` already receives the pet, so a game draws the pet's poses by name, and every game shows whichever pet you have.
 
 ---
 
@@ -421,7 +471,7 @@ classDiagram
 
 ## 6. Code blocks and the single catalog
 
-Kotlin is needed only for **rules, scheduler checks, games, unusual activities, custom conditions and custom effects**. All of them are small objects with an `id`, listed in one file:
+Kotlin is needed only for **rules, scheduler checks, games, unusual activities, custom conditions, custom effects and screen effects**. All of them are small objects with an `id`, listed in one file:
 
 ```kotlin
 // core/catalog/Catalog.kt — the only file you edit to make code visible to content
@@ -434,6 +484,7 @@ object Catalog {
     val games = listOf(LeftRight, HigherLower)
     val conditions = listOf(FullMoon)
     val effects = listOf(ClearCallIfMetersFilled)
+    val screenEffects = listOf(Fade, Wipe, Invert, Flash, Shake)  // used by scenes (§4.6)
 }
 ```
 
@@ -443,6 +494,7 @@ interface SchedulerCheck  { val id: String; fun check(s: PetState, ctx: RuleCtx)
 interface CodeActivity    { val id: String; fun perform(s: PetState, ctx: RuleCtx): Step }
 interface CustomCondition { val id: String; fun test(s: PetState, ctx: RuleCtx): Boolean }
 interface CustomEffect    { val id: String; fun apply(s: PetState, ctx: RuleCtx): Step }
+interface ScreenEffect    { val id: String; fun apply(f: PixelFrame, progress: Float): PixelFrame }  // progress 0..1 over its track
 
 interface MiniGame<G> {                      // pure state machine on its own pixel canvas
     val id: String
@@ -471,7 +523,7 @@ flowchart LR
         C1["core:bedtime"] --> C2["core:death"] --> C3["core:evolution"] --> C4["…"] --> C5["core:callTimeouts"]
     end
     MIN --> SCH
-    SCH -- "PetEvent" --> RX["reactions.json<br/>sound · haptic · animation · notification"]
+    SCH -- "PetEvent" --> RX["reactions.json<br/>sound · haptic · scene · notification"]
     R3 -. "Stop: asleep freezes the rest" .-> SCH
 ```
 
@@ -586,7 +638,7 @@ flowchart TB
         SETTINGS["Settings<br/>sound · haptics · large pixels · new egg"]
         HOME --- STATUS --- SETTINGS
     end
-    HOME -- "tap icon, group has one activity" --> DONE["Action applied in place<br/>animation + haptic"]
+    HOME -- "tap icon, group has one activity" --> DONE["Action applied in place<br/>scene + haptic"]
     HOME -- "tap icon, group has several" --> CHOICE["Choice screen<br/>one big pixel button per activity"]
     CHOICE -- "tap" --> DONE
     HOME -- "tap need bubble" --> DONE
@@ -605,9 +657,9 @@ Back from any screen returns towards home; back on home leaves the app.
 
 - **Layout.** The pet's LCD sits in the centre of the round screen. Up to eight activity icons sit on a ring around it, on the top and bottom arcs. The ring is **generated from content**: one icon per `menu.group` (§4.2), in `order`. If content defines more groups than fit, the last slot becomes "more" and opens a list.
 - **One tap acts.** If a group has one activity (Clean, Medicine), tapping its icon applies it at once. If it has several (Food → Meal or Snack), the tap opens a choice screen with one large pixel button per activity. Adding a third food therefore needs no UI change.
-- **Feedback comes from `reactions.json`.** Success plays the activity's animation with a `Confirm` haptic. A refusal plays the shake-head animation with a `Reject` haptic. Sound is optional and off by default (the watch speaker is for alerts; 24 R2).
+- **Feedback comes from `reactions.json`.** Success plays the activity's scene with a `Confirm` haptic. A refusal plays the `Refused` scene with a `Reject` haptic. Sound is optional and off by default (the watch speaker is for alerts; 24 R2).
 - **Need bubble.** When the pet has an unmet need (`needs.json`, below), a pixel speech bubble with that need's icon appears next to it. Tapping the bubble runs the need's first quick action, or opens the choice screen if it lists several. Most care becomes a single tap on the thing the pet is asking for.
-- **Tap the pet** to show a status overlay (hearts, age) for two seconds, with a small reaction animation.
+- **Tap the pet** to show a status overlay (hearts, age) for two seconds, with a short reaction scene (§4.6).
 - **No accidental care.** In ambient mode the first tap only wakes the screen, and nothing is tappable while dimmed. Destructive actions (new egg) always ask for confirmation. There are no hidden long-press actions.
 
 Needs are data, written in the shared vocabulary (§5). Rules decide *when* the pet calls; `needs.json` decides *what the player sees and can do about it*:
@@ -650,7 +702,7 @@ sequenceDiagram
     U->>W: tap [Meal]
     W->>Q: PendingIntent (activity id)
     Q->>S: submit(Action.Do("classic:meal"))  (inside goAsync)
-    S-->>Q: Step(state', [Animation])
+    S-->>Q: Step(state', [events])
     S->>N: sync(state')
     N->>W: "Ate a meal" (auto-dismiss) or cancel
 ```
@@ -725,7 +777,7 @@ sealed interface GameInput {
 - **Save export/import:** share the current `PetState` JSON, so a bug report carries its exact repro, and load a saved scenario.
 
 **In the IDE and on the JVM** (no device needed):
-- **Auto-previews:** a Compose `@PreviewParameter` provider enumerates all loaded pets × animations and all games, so every new pet appears in Android Studio previews by itself.
+- **Auto-previews:** a Compose `@PreviewParameter` provider enumerates all loaded pets × poses, pets × scenes and all games, so every new pet appears in Android Studio previews by itself.
 - **Scenario tests**, in a tiny DSL:
   ```kotlin
   scenario("neglected child dies after 720 awake minutes", ruleset = "core:standard") {
@@ -754,11 +806,11 @@ flowchart LR
 
 These **contract tests** in `:core` iterate over everything loaded, so a new pet, activity, game or rule is covered the moment it exists:
 
-- **Content:** unique ids; every referenced id exists (pets, sprites, animations, catalog code); every condition and effect names a known stat, variable or flag; every variable is declared; value ranges are sane.
+- **Content:** unique ids; every referenced id exists (pets, sprites, poses, props, scenes, catalog code); every condition and effect names a known stat, variable or flag; every variable is declared; value ranges are sane.
 - **Needs and UI content:** every need's quick actions and `open` screen exist; every icon fits its slot on the pixel grid; every character of every string exists in the pixel font.
 - **Evolution graph:** every pet is reachable from its ruleset's `start`, and every non-final pet has a fallback row (no dead ends). Unreachable rows, hidden behind an unconditional row, are flagged.
-- **Sprites:** sizes fit the LCD and frame dimensions are consistent per animation.
-- **Golden LCD frames:** every pet × animation and every game's first frames are rendered to text snapshots. A diff appears in review when art or rendering changes.
+- **Sprites and scenes:** sizes fit the LCD and frame dimensions are consistent per pose; every scene track names one existing pose, prop or effect and stays inside the scene's length; a pose a scene needs but a pet lacks is a warning (it falls back to `idle`).
+- **Golden LCD frames:** every pet × pose, every pet × scene (a few sampled times each), the home view in each state, and every game's first frames are rendered to text snapshots. A diff appears in review when art or rendering changes.
 - **Games:** every game declares `tap` among its inputs; random-input fuzzing (taps anywhere on the canvas, plus rotary if declared) with fixed seeds must always finish and return a `GameResult`. Rewards are applied to a sample pet and validated.
 - **Rulesets:** every ruleset is complete (all keys present, every rule and check id in the catalog), and a readable diff against `core:standard` is printed for review; for every ruleset, catch-up stays deterministic and split-invariant (catching up in two parts gives the same state as in one, as in spec 10's V15).
 - **Catalog hygiene:** a warning for code blocks no content uses, and an error for ids used by content but missing from the catalog.
@@ -797,7 +849,9 @@ This revision adds two things that make networked features easier:
 | Change a UI icon or the font | `content/icons/`, `content/fonts/` | No | Glyph-coverage and size checks, hot-reload |
 | Add a mechanic | `MinuteRule` / `SchedulerCheck` + `Catalog` line + its id in a (copied) ruleset file | Yes, one class | Determinism checks; other modes untouched |
 | Add a game mode (easy, hardcore, an event) | Copy a ruleset file and edit it | No | All ruleset checks |
-| Change sounds, haptics or animations for an event | `reactions.json` | No | — |
+| Change sounds, haptics or the scene for an event | `reactions.json` | No | — |
+| Add or change a scene, or a prop | `content/scenes/<id>.json`, `content/props/*.sprite` | No | Pose checks, previews, golden frames for every pet |
+| Add a screen effect | `ScreenEffect` + `Catalog` line | Yes, one class | Usable in every scene |
 | Change the look | `themes/<id>.json` | No | Previews |
 | Rename or retire a pet | `replaces` on the successor | No | Save-fixture protection |
 | Change the save format | Field with default; `Migration` if needed | Small | Golden save fixtures |
