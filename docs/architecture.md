@@ -5,6 +5,7 @@
 > **Changes since revision 3:**
 > - 2026-12-17: `PetEngine` is renamed `PetSimulation` and `PetStore` is renamed `PetRepository`. Only the names changed; their jobs are the same.
 > - 2026-12-21: the game uses the system clock. There is no in-game clock to set (§7.1).
+> - 2026-12-22: every event wakes the watch, an open screen refreshes once a minute (§7.2), and the list of actions is fixed (§7.3).
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -469,7 +470,7 @@ data class PetState(
 class PetSimulation(private val content: Content, private val catalog: Catalog) {
     fun advanceTo(s: PetState, now: Now): Step              // spec 10 §3.6 catch-up via the pet's ruleset
     fun apply(s: PetState, a: Action, now: Now): Step       // advanceTo(now), then the action
-    fun nextEventAt(s: PetState, now: Now): Long?           // forward-simulate a copy with no input
+    fun nextEventAt(s: PetState, now: Now): Long            // forward-simulate a copy with no input (§7.2)
 }
 
 data class Now(val epochMs: Long, val utcOffsetMinutes: Int)   // the system clock, read by PetRepository (§7.1)
@@ -491,6 +492,38 @@ The runtime is as in revision 2:
 - **Missed minutes use the offset in effect now.** After a trip to another time zone or a daylight-saving switch, bedtime and wake-up follow the new local time at once. On such a day the pet may sleep an hour more or less. We accept this; tracking past offsets would need the time-zone database in `:core`.
 - **Changing the system clock.** Setting it back does nothing until real time catches up, because negative elapsed time counts as zero. Setting it forward makes the pet live through that time, with its needs going unmet. We accept this and add no cheat detection for now.
 - **Removed from spec 10:** clock-set mode, `clockOffsetMs`, the "clock not set" state, and the `core:clockGate` minute rule that handled them. Every pet starts with a running clock.
+
+### 7.2 What moves the pet forward
+
+Nothing runs in the background, so the pet only moves when something calls `PetRepository`. There are two such clocks.
+
+**While a pet screen is visible, it calls `refresh()` once a minute.** The ViewModel starts a loop when the screen is at least `STARTED` and stops it when the screen is hidden. Each call is timed to just after the next minute boundary, so the pet changes when the pixel clock does. In ambient mode the system's once-a-minute ambient update calls `refresh()` instead (23 §4). Each refresh is a normal entry point: it catches up, saves, plays reactions, syncs the notification and reschedules the alarm.
+
+**While nothing is visible, one alarm wakes the watch at the next event.** `nextEventAt` returns the time of the next `PetEvent` of **any** kind: a call, bedtime, a poop, an evolution or death. The alarm calls `refresh()`, which brings the state up to date, so the tile and complication are right when you glance at them.
+- **Whether an event buzzes is data.** On a wake-up, the reaction player plays the event's `haptic` and `sound` from `reactions.json`, as it would in the app, and the Settings switches for sound and haptics still apply. To make poops silent, give `Pooped` no haptic in `reactions.json`; no code changes.
+- **Notifications are separate.** Only needs with `notify` in `needs.json` post a notification (§8.4). An evolution can buzz without leaving a notification behind.
+- **The search is capped at 48 hours.** If nothing happens within 48 simulated hours (for example, the pet has died), `nextEventAt` returns `now` + 48 hours. This bounds the cost on the watch and keeps at least one wake-up every two days. In normal play an event comes much sooner, because the pet goes to bed every day.
+
+### 7.3 Actions
+
+An `Action` is anything the player does that changes the pet. Each carries a UUID, so a repeated or replayed action can be recognised (§12).
+
+```kotlin
+@Serializable
+sealed interface Action {
+    val uuid: String
+    data class Do(val activityId: String, ...) : Action          // care: menu, need bubble, notification button
+    data class StartGame(val gameId: String, ...) : Action       // checks refuseIf; draws the game's seed from the pet's Rng
+    data class FinishGame(val gameId: String, val result: GameResult, ...) : Action  // applies game.json rewards
+    data class NewEgg(...) : Action                              // after the confirm dialog; restarts from the ruleset's start
+    data class Debug(val change: DebugChange, ...) : Action      // dev panel only; refused in release builds
+}
+```
+
+- **`StartGame` is an action** because it can be refused (a sick pet won't play) and because the game's random seed comes from the pet's `Rng`. That changes the saved seed and keeps games replayable. Quitting with Back sends nothing: no rewards and no costs (§8.6).
+- **`Debug` goes through `submit` like everything else**, so dev-panel edits catch up, save and reschedule the same way. `PetRepository` refuses it in release builds.
+- **Not actions:** tapping the pet for the status overlay, moving between screens, the Settings switches (they are app preferences, not pet state), and time-warp, which changes `Now` rather than the pet.
+- A new kind of action needs a change to this list and to the simulation, so it needs an architecture update. New care options are not new kinds: they are new activity files used through `Do`.
 
 ---
 
@@ -656,8 +689,8 @@ sealed interface GameInput {
 ## 10. The fast feedback loop
 
 **Dev panel** (debug builds only, in `:shared`, on watch and phone):
-- **Time-warp** ×1 / ×60 / ×600 and **"skip to next event"** (uses `nextEventAt`). Real elapsed time is what feeds catch-up, so warping is just a different `Now` for `PetRepository`. The time of day follows the warped clock (§7.1), so warping also reaches bedtime and wake-up.
-- **Edit state:** pick species, stage and ruleset; set any stat, variable or flag; set the random seed; raise any event.
+- **Time-warp** ×1 / ×60 / ×600 and **"skip to next event"** (uses `nextEventAt`, §7.2). Real elapsed time is what feeds catch-up, so warping is just a different `Now` for `PetRepository`. The time of day follows the warped clock (§7.1), so warping also reaches bedtime and wake-up.
+- **Edit state:** pick species, stage and ruleset; set any stat, variable or flag; set the random seed; raise any event. Each edit is an `Action.Debug` sent through `PetRepository.submit` (§7.3).
 - **Hot-reload content:**
   ```bash
   adb push content /data/local/tmp/content && adb shell run-as <applicationId> cp -r /data/local/tmp/content files/content-override
