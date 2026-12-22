@@ -22,9 +22,9 @@ Retro-tamagochi is a retro-inspired virtual pet for **Wear OS** (target device: 
 | `research/` | Background research, read-only reference. `00-README.md` and `01`–`06`, `10`: how the original toy works (`10-implementation-spec.md` seeds the first rules). `20-wearos-README.md` and `21`–`25`: Wear OS development (languages and architecture, install and debugging, battery and memory, input, phone companion and device specifics) |
 | `content/` | All game content as data: `rulesets/`, `pets/<id>/` (`pet.json` + `.sprite`), `activities/`, `games/<id>/`, `needs.json`, `reactions.json`, `themes/`, `icons/`, `fonts/` |
 | `core/` (`:core`) | Pure Kotlin, **no Android dependencies**. Packages: `model/` (PetState, Action, PetEvent), `lang/` (Condition, Effect, interpreter), `content/` (loader, validator, sprite parser), `engine/` (PetSimulation, ruleset runner), `catalog/` (`Catalog.kt` + one file per code block), `pixel/` (PixelFrame rendering). Tests: contract tests, scenarios, balance report, golden save fixtures |
-| `shared/` (`:shared`) | Android library used by both apps: `PetRepository` (DataStore), `CallAlarm`, `CallNotifier`, `QuickActionReceiver`, ViewModels, `GameScreen`, the retro UI kit (`ui/retro/`), the reaction player, and the debug-only dev panel. Packages `content/` as assets |
-| `wear/` (`:wear`) | Thin Wear OS app: screens and navigation, tile, complication, receivers, ambient handling |
-| `mobile/` (`:mobile`) | Thin phone app: screens, receivers, optional widget |
+| `shared/` (`:shared`) | Android library used by both apps: `AppGraph`, `PetRepository` (DataStore), `CallAlarm`, `CallNotifier`, `QuickActionReceiver`, `BootReceiver` (receivers declared once in its manifest), ViewModels, `GameScreen`, the retro UI kit (`ui/retro/`, plain Compose only), the reaction player, and the dev panel (in `src/debug/`). Packages `content/` as assets |
+| `wear/` (`:wear`) | Thin Wear OS app: screens and navigation (with the Wear Compose containers), tile, complication, ambient handling |
+| `mobile/` (`:mobile`) | Thin phone app: screens, optional widget. Built together with `PetSync` (architecture §14); same `applicationId` and signing key as `:wear` |
 
 The `content/` folder and the Gradle modules do not exist yet. Create them exactly as laid out in architecture §3 and in the build order of §14.
 

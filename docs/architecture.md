@@ -6,6 +6,7 @@
 > - 2026-12-17: `PetEngine` is renamed `PetSimulation` and `PetStore` is renamed `PetRepository`. Only the names changed; their jobs are the same.
 > - 2026-12-21: the game uses the system clock. There is no in-game clock to set (§7.1).
 > - 2026-12-22: every event wakes the watch, an open screen refreshes once a minute (§7.2), and the list of actions is fixed (§7.3).
+> - 2026-12-22: what goes in `:shared` and what goes in each app is fixed (§3.1). The phone app ships together with watch–phone sync (§14).
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -63,7 +64,7 @@ flowchart TB
     subgraph SHARED[":shared — Android library used by both apps"]
         STORE["PetRepository<br/>refresh() · submit(Action)"]
         DS[("DataStore<br/>PetState snapshot")]
-        ALARM["CallAlarm · CallNotifier<br/>QuickActionReceiver"]
+        ALARM["CallAlarm · CallNotifier<br/>QuickActionReceiver · BootReceiver"]
         REACT["Reaction player<br/>sound · haptic · animation"]
         VM["PetViewModel · GameScreen<br/>retro UI kit (pixel text, icons, LCD)"]
         DEV["Dev panel (debug builds only)<br/>time-warp · edit state · hot-reload · save export"]
@@ -71,8 +72,8 @@ flowchart TB
 
     subgraph APPS["Thin app modules"]
         direction LR
-        WEAR[":wear<br/>screens · tile · complication · receivers"]
-        MOB[":mobile<br/>screens · receivers · widget"]
+        WEAR[":wear<br/>screens · tile · complication · ambient"]
+        MOB[":mobile<br/>screens · widget (ships with PetSync)"]
     end
 
     DATA --> LOADER
@@ -140,6 +141,31 @@ core/src/test/…
 ```
 
 The rule of thumb: **a designer works only in `content/`**, and a programmer adds a code block in `catalog/` only when the vocabulary (§5) cannot express something.
+
+### 3.1 `:shared` and the two apps
+
+**Decision (2026-12-22).** To place a piece of code, ask in order:
+1. Does it need Android? If not, it goes in `:core`.
+2. Would both the watch and the phone use it? If so, it goes in `:shared`.
+3. Otherwise it goes in the one app that uses it.
+
+The apps are thin: they hold screen layouts and the parts of Android that exist on only one device. A decision about the pet written in `:wear` or `:mobile` belongs in `:shared` or `:core` instead.
+
+```
+shared/src/main/…      AppGraph · PetRepository + DataStore · CallAlarm · CallNotifier · QuickActionReceiver ·
+                       BootReceiver · ViewModels · GameScreen + GameUiOverrides · reaction player · ui/retro/ (the kit)
+shared/src/main/AndroidManifest.xml   declares the alarm, boot and quick-action receivers once for both apps
+shared/src/debug/…     the dev panel (debug builds only)
+wear/                  the watch Activity, navigation and screens · tile · complication · ambient mode
+mobile/                the phone Activity and screens · optional home-screen widget
+```
+
+- **The retro UI kit and `GameScreen` use only plain Compose** (`androidx.compose.foundation` and `ui`), which runs on both devices. Watch-only containers (Wear Compose's pager, rotary scrolling, swipe-to-dismiss) are used only in `:wear`. Wear Material and phone Material are never mixed (21 §1.2), and the kit uses neither.
+- **Receivers are declared once, in `:shared`'s manifest.** Android merges a library's manifest into every app that uses it, so neither app declares receivers of its own. This includes `BootReceiver`, the boot entry point of §7, which reschedules the alarm after a restart.
+- **The dev panel lives in `:shared`'s `src/debug/` source set.** Release builds don't contain its code at all, rather than hiding it behind a runtime switch.
+- **`AppGraph` lives in `:shared`.** It loads the content and creates `PetSimulation` and `PetRepository`. Each app creates one `AppGraph` when its process starts; there is no dependency-injection framework.
+- **Both apps use the same `applicationId` and the same signing key.** The Data Layer only connects apps with a matching package name and signature, and Google Play requires it for a watch app with a phone app (21 §3.3, 25 §1.2). `namespace` may differ per module.
+- **The phone app ships together with `PetSync`** (§12, §14). Until sync exists there is no phone app, so the player never has two separate pets.
 
 ---
 
@@ -641,12 +667,12 @@ sequenceDiagram
 ### 8.5 A retro UI kit instead of Material
 
 Every screen is built from a small set of retro components in `:shared` (`ui/retro/`):
-- `RetroScreen`: round clip, background and pixel grid.
+- `RetroScreen`: screen-shape clip (round on the watch, rectangular on the phone), background and pixel grid.
 - `PixelText`: text drawn with a bitmap font.
 - `PixelIcon`, `PixelButton`, `PixelBubble`, `PixelHearts`, `PixelClock` (replaces `TimeText`), `PixelDialog`.
 - `LcdView`: the pet's LCD.
 
-Material components are not used for visuals. Wear Compose foundation still provides navigation, the vertical pager, rotary scrolling and swipe-to-dismiss underneath.
+Material components are not used for visuals. On the watch, Wear Compose still provides navigation, the vertical pager, rotary scrolling and swipe-to-dismiss underneath; those containers live in `:wear`, and the kit itself uses only plain Compose (§3.1).
 
 - **One pixel grid for everything.** The theme sets `gridSize`, the number of logical pixels across the screen. Every component draws whole logical pixels with nearest-neighbour scaling, so icons, text and the LCD line up. With about 64 logical pixels across the Watch5 Pro's 450 px, a logical pixel is 7 px. A 12×12 icon with 1 px of padding is then 98 px, about 49 dp, which meets the 48 dp touch-target minimum (24 §2). The real dp width still has to be measured on the watch (20 §4). The phone uses the same grid with bigger pixels.
 - **Restyling is data.** Icons are `.sprite` files in `content/icons/`, the font is a glyph sheet in `content/fonts/`, and palette, grid size and LCD effect (dot gap, ghosting) are in `themes/*.json`. All of them hot-reload (§10).
@@ -688,7 +714,7 @@ sealed interface GameInput {
 
 ## 10. The fast feedback loop
 
-**Dev panel** (debug builds only, in `:shared`, on watch and phone):
+**Dev panel** (debug builds only, in `:shared`'s `src/debug/` source set, §3.1):
 - **Time-warp** ×1 / ×60 / ×600 and **"skip to next event"** (uses `nextEventAt`, §7.2). Real elapsed time is what feeds catch-up, so warping is just a different `Now` for `PetRepository`. The time of day follows the warped clock (§7.1), so warping also reaches bedtime and wake-up.
 - **Edit state:** pick species, stage and ruleset; set any stat, variable or flag; set the random seed; raise any event. Each edit is an `Action.Debug` sent through `PetRepository.submit` (§7.3).
 - **Hot-reload content:**
@@ -784,9 +810,9 @@ This revision adds two things that make networked features easier:
 2. **Test harness:** contract tests, scenario DSL, golden frames, balance report. From here on, every addition is covered for free.
 3. **`:shared` + `:wear`:** PetRepository, the **retro UI kit** (pixel grid, font, icons, LCD view), the home screen with its data-driven activity ring and need bubble, choice screens, generic game screen, reactions, **dev panel with time-warp and hot-reload**. Ship standalone.
 4. Alarm, `CallNotifier` with **quick-care buttons** and `QuickActionReceiver`, onboarding for the notification and alarm permissions; then tile and complication as retro bitmaps.
-5. `:mobile` running the same content.
-6. New content, games and rulesets, each as data or one class.
-7. `PetSync` over the Data Layer, then peer features (§12).
+5. New content, games and rulesets, each as data or one class.
+6. `PetSync` over the Data Layer together with `:mobile`, which shows the watch's pet. There is no phone app before this step, so the player never has two separate pets (§3.1).
+7. Peer features (§12).
 
 ---
 
