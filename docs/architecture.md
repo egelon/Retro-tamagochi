@@ -8,6 +8,7 @@
 > - 2026-12-22: every event wakes the watch, an open screen refreshes once a minute (§7.2), and the list of actions is fixed (§7.3).
 > - 2026-12-22: what goes in `:shared` and what goes in each app is fixed (§3.1). The phone app ships together with watch–phone sync (§14).
 > - 2026-12-22: animations are built from poses, props, scenes and effects (§4.6). Pets' `animations` become `poses`; activities and reactions name a scene.
+> - 2026-12-22: ids name their pack and their file (§4). Sprites have four shades. The pet's screen (resolution and colours) is a configurable file, ready for colour screens later, and screen looks (a tint such as green, LCD effects) are separate files you can swap (§4.7). All text lives in `content/strings/` (§4.8).
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -46,11 +47,11 @@ Revision 2's good parts are kept: four Gradle modules, a pure deterministic engi
 flowchart TB
     subgraph DATA["content/ — data files, no code (designers edit here)"]
         direction LR
-        D_RULES["rulesets/<br/>standard.json · easy.json · …<br/>rule order, numbers, variables"]
+        D_RULES["rulesets/<br/>core-standard.json · …<br/>rule order, numbers, variables, screen"]
         D_PETS["pets/ID/<br/>pet.json + *.sprite"]
-        D_ACT["activities/<br/>snack.json · meal.json · …"]
+        D_ACT["activities/<br/>classic-snack.json · …"]
         D_GAMES["games/ID/<br/>game.json + *.sprite"]
-        D_UX["needs.json · reactions.json<br/>scenes/ · props/ · themes/ · icons/ · fonts/"]
+        D_UX["needs.json · reactions.json · strings/<br/>scenes/ · props/ · screens/ · themes/ · icons/ · fonts/"]
     end
 
     subgraph CORE[":core — pure Kotlin, no Android"]
@@ -109,25 +110,29 @@ flowchart TB
 ```
 content/
   rulesets/
-    standard.json            the main mode: rule order + global numbers + declared variables
+    core-standard.json       the main mode: rule order + global numbers + declared variables + screen
                              (first version seeded from spec 10 §3, §4.1)
-    easy.json                example mode: a copy of standard.json with gentler numbers
+    core-easy.json           example mode: a copy of core-standard.json with gentler numbers
   pets/
     classic-child/
       pet.json               numbers, evolutions, poses (first pets seeded from spec 10 §4.3, §5.2)
       idle.sprite  eat.sprite  sleep.sprite  …
     forest-mossling/ …
   activities/
-    meal.json  snack.json  medicine.json  flush.json  lights.json  discipline.json
+    classic-meal.json  classic-snack.json  classic-medicine.json  classic-flush.json
+    classic-lights-on.json  classic-lights-off.json  classic-discipline.json
   games/
-    left-right/  game.json  *.sprite
+    classic-left-right/  game.json  *.sprite
   needs.json                 what the pet can ask for: bubble icon, quick actions, notification (§8.3)
   reactions.json             event → sound, haptic, scene
-  scenes/                    feed-meal.json  flush.json  evolve.json  …   short timelines (§4.6)
+  scenes/                    classic-feed-meal.json  classic-flush.json  classic-evolve.json  …   short timelines (§4.6)
   props/                     meal.sprite  syringe.sprite  poop.sprite  skull.sprite  z.sprite  …
+  screens/                   classic-lcd.json   the pet's screen: resolution, number of colours, palette (§4.7)
+  looks/                     classic-grey.json  classic-pea-green.json  …   tint and LCD effects over a screen (§4.7)
+  strings/                   en.json  …   all text shown to the player, keyed by id (§4.8)
   icons/                     UI icons as .sprite files
   fonts/                     pixel font glyph sheet
-  themes/retro.json          palette, pixel grid size, LCD effect (dot gap, ghosting), background
+  themes/classic-retro.json  UI palette, pixel grid size, background
 
 core/src/main/kotlin/…
   model/      PetState, Action, PetEvent, Var
@@ -176,6 +181,8 @@ mobile/                the phone Activity and screens · optional home-screen wi
 
 All content files are JSON, read by kotlinx.serialization with `allowComments = true` and `allowTrailingComma = true`, so hand-written files can carry notes. Polymorphic entries use a `"type"` field, which is the library's default class discriminator.
 
+**Ids, packs and file names (decision 2026-12-22).** Every item has a permanent id of the form `pack:name`, for example `forest:mossling`. The **pack** is the part before the colon. A pack is simply every item with that prefix, so it needs no file of its own. A file or folder is named after its id with `:` replaced by `-` (`pets/forest-mossling/`, `activities/classic-snack.json`), and the validator rejects a mismatch. Pack names are our own words, never names from the original toy. Sprite files (`.sprite`) are referenced by file name rather than by id.
+
 ### 4.1 A pet: one folder
 
 ```jsonc
@@ -184,6 +191,7 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
   "id": "forest:mossling",
   "replaces": [],                       // old ids that should load as this pet (§9)
   "stage": "CHILD",
+  "screen": "classic:lcd",              // the screen its sprites are drawn for (§4.7); its name is in strings/ (§4.8)
   "params": {                           // every key required; field list seeded from spec 10 §4.2
     "wakeHour": 9, "sleepHour": 20,
     "hungerInterval": 50, "happyInterval": 60,
@@ -210,20 +218,20 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
 
 - **Every pet file is complete and self-contained.** There is no inheritance between pets: all the numbers are in the pet's own file, so you can read and change one pet without looking anywhere else. To make a variant, copy a folder and edit it. The validator rejects files with missing or unknown keys. The pet keeps a **live copy** of its params in its state, so rules may change them over its life (for example, ageing) and a later content edit does not rewrite a living pet.
 - **Cross-pack evolutions** need no mechanism: a `to` may name any pet id. Adding a new branch to an existing pet is a one-line edit of that pet's file.
-- **Sprites are text.** A `.sprite` file is ASCII art: `#` is a dark dot, `.` a light one, and frames are separated by a blank line. 1-bit sprites up to 16×16 (spec 10 §9.1) are easy to read, diff in pull requests, and parse in pure Kotlin with no image decoding. A small optional tool converts PNG to `.sprite` for artists who prefer an editor.
+- **Sprites are text, with four shades (decision 2026-12-22).** A `.sprite` file is a picture made of characters, one per pixel: `.` is transparent, and `0` to `3` are the screen's four shades from lightest to darkest (§4.7). Frames are separated by a blank line, and lines starting with `#` are comments. Text sprites are easy to read, diff in pull requests, and parse in pure Kotlin with no image decoding. The same format carries 16 colours (`0`–`9`, `a`–`f`) and 256 colours (two characters per pixel) when colour screens come. A small optional tool converts PNG to `.sprite` for artists who prefer an editor.
 
 ```
-# idle.sprite, frame 0 (16×16)
-......####......
-....##....##....
-...#........#...
+# idle.sprite, frame 0 (16×16, four shades)
+......3333......
+....33111133....
+...3101111013...
 …
 ```
 
 ### 4.2 An activity: usually one JSON file
 
 ```jsonc
-// content/activities/snack.json — spec 10 §6.5: never refused
+// content/activities/classic-snack.json — spec 10 §6.5: never refused
 {
   "id": "classic:snack",
   "menu": { "icon": "food", "group": "food", "order": 1 },
@@ -247,12 +255,12 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
 ### 4.3 A game: code for the play, data for everything around it
 
 ```jsonc
-// content/games/left-right/game.json
+// content/games/classic-left-right/game.json
 {
   "id": "classic:left-right",
   "logic": "classic:left-right",          // MiniGame class id in Catalog
   "menu": { "icon": "game", "order": 1 },
-  "canvas": { "w": 32, "h": 16 },          // the game's own pixel canvas (§8.6)
+  "screen": "classic:lcd",                 // the game draws on this screen's size and colours (§4.7, §8.6)
   "inputs": ["tap"],                       // "tap" is mandatory; "rotate" is optional
   "refuseIf": { "type": "any", "of": [ { "type": "flag", "name": "sick" },
                                        { "type": "flag", "name": "misbehaving" } ] },
@@ -271,7 +279,7 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
 ### 4.4 A ruleset: the mechanics, as an ordered list
 
 ```jsonc
-// content/rulesets/standard.json — first version seeded from spec 10 §3.2, §3.3 and §4.1; ours to change
+// content/rulesets/core-standard.json — first version seeded from spec 10 §3.2, §3.3 and §4.1; ours to change
 {
   "id": "core:standard",
   "minuteRules":     ["core:egg", "core:dead", "core:sleepFreeze", "core:napTimer",
@@ -282,13 +290,14 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
   "globals": { "careCallWindow": 14, "lightsWindow": 64, "maxPoops": 8 },          // starting values from spec 10 §4.1
   "vars": { "gamesWon": { "default": 0, "max": 9999, "resetOn": "never" } },
   "start": "classic:egg",
+  "screen": "classic:lcd",                    // every pet, scene and game this mode reaches is drawn for it (§4.7)
   "activities": "all", "games": "all"
 }
 ```
 
 ```jsonc
 // content/rulesets/forest-modern.json — a mode with a new mechanic, leaving standard alone:
-// a full copy of standard.json with three edits (marked ◀)
+// a full copy of core-standard.json with three edits (marked ◀)
 {
   "id": "forest:modern",
   "minuteRules":     ["core:egg", "core:dead", "core:sleepFreeze", "core:napTimer",
@@ -301,6 +310,7 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
   "vars": { "gamesWon":   { "default": 0, "max": 9999, "resetOn": "never" },
             "loneliness": { "default": 0, "max": 100,  "resetOn": "evolve" } },            // ◀ new variable
   "start": "classic:egg",
+  "screen": "classic:lcd",                    // every pet, scene and game this mode reaches is drawn for it (§4.7)
   "activities": "all", "games": "all"
 }
 ```
@@ -320,7 +330,7 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
 }
 ```
 
-Notification texts in `needs.json` are Android string keys, so they stay translatable. A theme file holds the palette, the pixel grid size, the LCD effect (dot gap, ghosting) and the background; icons and the pixel font are sprites in `icons/` and `fonts/` (§8.5).
+Notification texts in `needs.json` are keys into `content/strings/` (§4.8). A theme file holds the UI palette, the pixel grid size and the background; icons and the pixel font are sprites in `icons/` and `fonts/` (§8.5). How the pet's screen looks is set by its screen file instead (§4.7).
 
 ### 4.6 Animation: poses, props, scenes and effects
 
@@ -334,9 +344,10 @@ Notification texts in `needs.json` are Android string keys, so they stay transla
 | **Effect** | A whole-screen change over time: fade to black, the flush wipe, invert (lights off), flash, shake | A `ScreenEffect` code block in `Catalog` (§6) | Rarely, in Kotlin |
 
 ```jsonc
-// content/scenes/feed-meal.json
+// content/scenes/classic-feed-meal.json
 {
   "id": "classic:feed-meal",
+  "screen": "classic:lcd",
   "lengthMs": 4000,
   "tracks": [                                         // drawn in order: later tracks on top
     { "pet": "eat",   "at": [6, 4] },                 // the current pet, in its "eat" pose
@@ -346,9 +357,10 @@ Notification texts in `needs.json` are Android string keys, so they stay transla
 ```
 
 ```jsonc
-// content/scenes/evolve.json
+// content/scenes/classic-evolve.json
 {
   "id": "classic:evolve",
+  "screen": "classic:lcd",
   "lengthMs": 6000,
   "tracks": [
     { "pet": "idle", "as": "before", "at": [8, 3], "toMs": 4750 },   // the pet as it was before the event
@@ -358,7 +370,7 @@ Notification texts in `needs.json` are Android string keys, so they stay transla
 }
 ```
 
-- **The scene format is closed**, like the vocabulary (§5). A track has exactly one of `pet` (a pose name), `prop` (a sprite file in `props/`) or `effect` (an effect id). Optional fields: `at` (top-left corner in the pet LCD's pixels), `moveTo` (slides there in a straight line over the track's time), `fromMs` / `toMs` (default: the whole scene), `frames` and `frameMs` for props, and `"as": "before"` to draw the pet as it was before the action or event. There are no conditions, loops or variables in a scene.
+- **The scene format is closed**, like the vocabulary (§5). A track has exactly one of `pet` (a pose name), `prop` (a sprite file in `props/`) or `effect` (an effect id). Optional fields: `at` (top-left corner in the screen's pixels), `moveTo` (slides there in a straight line over the track's time), `fromMs` / `toMs` (default: the whole scene), `frames` and `frameMs` for props, and `"as": "before"` to draw the pet as it was before the action or event. There are no conditions, loops or variables in a scene.
 - **Choices are made outside the scene.** An activity's `scene` is either one id, or rows `{ "when": condition, "scene": id }` checked top to bottom like `evolvesTo`, with a last row that has no condition. The conditions are tested on the state before the action. Example: the flush plays the happy ending only if there was poop to clean.
 - **Who uses scenes:** each activity names its scene (§4.2), and each event in `reactions.json` names one (§4.5). The reaction player in `:shared` plays them.
 - **A missing pose falls back to `idle`**, and the validator warns about it so the gap gets drawn. A pet without `idle` is an error.
@@ -368,6 +380,63 @@ Notification texts in `needs.json` are Android string keys, so they stay transla
 **The home view** is the living picture on the home screen: the pet wandering, poops on the floor, the skull when sick, Zs when asleep, the dark screen when the lights are off, the egg wobbling. It is code in `pixel/` (`HomeView`), because its layout depends on the pet's state. Every picture it draws is a pose or a prop, so restyling it is still data. Its wandering uses a pattern computed from the time, not the pet's `Rng`, so watching the pet never changes it.
 
 **Games** keep drawing their own frames (§6). `MiniGame.start` already receives the pet, so a game draws the pet's poses by name, and every game shows whichever pet you have.
+
+### 4.7 The pet's screen: resolution, colours and looks
+
+**Decision (2026-12-22).** The pet's screen is data in two parts, so an old-school black-and-white screen, a colour screen and a green-tinted screen are all just files:
+- A **screen** says what the art is drawn for: resolution, number of colours and the colours themselves. Pets, scenes and games are drawn for one screen.
+- A **look** says how the finished picture is shown: a tint and LCD effects. Looks are filters over the final image. They work on any screen and can be swapped without touching the art.
+
+```jsonc
+// content/screens/classic-lcd.json: the old-school black-and-white screen
+{
+  "id": "classic:lcd",
+  "width": 32, "height": 16,                                  // in screen pixels
+  "colors": 4,                                                // 4 now; 16 or 256 for colour screens later
+  "palette": ["#e8e8e0", "#a8a8a0", "#585850", "#101010"],    // one entry per colour; index 0 = lightest
+  "defaultLook": "classic:grey"
+}
+```
+
+```jsonc
+// content/looks/classic-pea-green.json: a green LCD
+{
+  "id": "classic:pea-green",
+  "tint": { "dark": "#1c3418", "light": "#b4c47c", "strength": 1.0 },  // see below; strength 0 = no tint
+  "dotGap": 0.12,                                             // gap between LCD dots, as a share of a pixel
+  "ghosting": 0.3,                                            // how much of the previous frame lingers
+  "scanlines": 0                                              // darkened rows, as on old monitors
+}
+```
+
+- **The tint** maps each pixel's brightness onto a gradient from `dark` to `light`, then mixes it with the original colour by `strength`. At strength 1 a grey screen becomes green, and a colour screen becomes green as well (like playing a colour game on a green handheld). At 0.2 a colour screen gets a faint warm or cool cast. One idea covers both kinds of screen.
+- **Choosing a look.** Each screen names its `defaultLook`. In Settings the player can pick any look ("Screen look"), and the choice is an app preference, not pet state. A new tint or effect mix is one look file. A new kind of effect (beyond tint, dot gap, ghosting and scanlines) is a small change to `LcdView` in `:shared` plus a field here, which needs an architecture update.
+- **Looks are display only.** They never reach `PixelFrame`, golden frames or the simulation. Screen effects in scenes (§4.6, fade or flash) are different: they are part of the picture and do appear in golden frames.
+- **Each ruleset names its screen** (§4.4), and so does every pet, scene and game (§4.1, §4.3, §4.6). The validator checks that everything a ruleset can reach is drawn for that ruleset's screen. A colour pet therefore lives in a ruleset of its own, and each save keeps its screen through its `rulesetId`.
+- **Sprites store palette numbers, not colours:** `0`–`3` on a 4-colour screen, `0`–`f` on 16, `00`–`ff` on 256.
+- **`PixelFrame` is a screen-sized grid of palette numbers.** The home view, scenes, games and screen effects all work on numbers. Only `LcdView` turns them into colours: palette first, then the look. Golden frames are written with the same characters as sprites. Each screen effect (§6) declares the colour counts it supports, and the validator checks it against every screen that uses it.
+- **Scaling.** `LcdView` scales the screen by the largest whole number of device pixels that fits its area, so every screen pixel is the same size and stays sharp.
+- **Later colour screens** are a screen file plus content drawn for it. 16 colours keep one character per pixel, and 256 colours use two. Beyond 256 colours (direct colour, as on later handhelds) a text format stops being practical; that sprite format, most likely PNG, is decided when we get there. Sprites with their own small palettes (several palettes on one screen) are also left until then.
+- **Names are our own.** Looks are named for what they look like (`pea-green`), not after consoles or other products.
+- The UI kit's icons and font use the same sprite format, coloured by the theme's palette.
+
+### 4.8 Text
+
+**Decision (2026-12-22).** All text shown to the player lives in `content/strings/<language>.json`, not in Android resources. A new pet then brings its own name with no rebuild, and text hot-reloads like other content.
+
+```jsonc
+// content/strings/en.json
+{
+  "forest:mossling":    "Mossling",            // every pet, activity and game: keyed by its id
+  "classic:snack":      "Snack",
+  "need:hungry":        "Hungry!",             // every need: need:<name>, also its notification text
+  "ui:new-egg-confirm": "Start a new egg?"     // the app's own labels: ui:<name>
+}
+```
+
+- **English (`en.json`) is complete.** The validator requires English text for every pet, activity, game and need. Other languages may be partial; a missing key falls back to English. The app uses the device language.
+- **The app's labels use `ui:` keys.** A test in `:shared` checks that every `ui:` key the code uses exists in `en.json`.
+- **Every character must exist in the pixel font** (§8.5, §11). Notifications are the exception: Wear OS draws them in the system font (§8.4).
 
 ---
 
@@ -501,14 +570,14 @@ interface MiniGame<G> {                      // pure state machine on its own pi
     fun start(pet: PetState, params: JsonObject, rng: Rng): G
     fun onInput(g: G, input: GameInput): G   // tap at canvas x,y · rotary steps · back (§8.6)
     fun onTick(g: G): G                      // fixed 30 Hz game tick, so games stay deterministic
-    fun frame(g: G): PixelFrame              // canvas-sized, as declared in game.json
+    fun frame(g: G): PixelFrame              // sized for the screen named in game.json
     fun result(g: G): GameResult?            // null while running; rewards come from game.json
 }
 ```
 
 `RuleCtx` gives read access to the pet's params, the ruleset's `globals` and the loaded content. A rule therefore reads `ctx.globals.careCallWindow` instead of hard-coding `14`, which is what makes numbers tunable in data.
 
-**Where the rule blocks come from.** The first `standard.json` cuts spec 10 §3.2's per-minute update and §3.3's priority list into blocks, because that design is known to play well. From then on the blocks are ours: reorder them, change them, drop them, add new ones. A `MinuteRule` returns `Stop` to end the minute early (for example, while asleep everything else is frozen). In the scheduler, the first check that raises an event ends the pass, so the list order is the priority order.
+**Where the rule blocks come from.** The first `core-standard.json` cuts spec 10 §3.2's per-minute update and §3.3's priority list into blocks, because that design is known to play well. From then on the blocks are ours: reorder them, change them, drop them, add new ones. A `MinuteRule` returns `Stop` to end the minute early (for example, while asleep everything else is frozen). In the scheduler, the first check that raises an event ends the pass, so the list order is the priority order.
 
 **Randomness.** `Rng` is a small seeded generator written in the project (for example SplitMix64, a few lines), with its seed stored in `PetState`. Writing it ourselves, rather than using a library generator, guarantees the same sequence on every device and Kotlin version, which tests, replays and future networking rely on. The original's 4-bit timer-coupled counter is not reproduced.
 
@@ -635,7 +704,7 @@ flowchart TB
         direction TB
         HOME["Home<br/>pet LCD · activity ring · need bubble · pixel clock"]
         STATUS["Status pages<br/>hearts · weight · age · discipline"]
-        SETTINGS["Settings<br/>sound · haptics · large pixels · new egg"]
+        SETTINGS["Settings<br/>sound · haptics · screen look · large pixels · new egg"]
         HOME --- STATUS --- SETTINGS
     end
     HOME -- "tap icon, group has one activity" --> DONE["Action applied in place<br/>scene + haptic"]
@@ -668,20 +737,20 @@ Needs are data, written in the shared vocabulary (§5). Rules decide *when* the 
 // content/needs.json — listed in priority order; the first active need gets the bubble
 {
   "hungry": { "when": { "type": "stat", "name": "hunger", "max": 0 },
-              "icon": "food",  "quickActions": ["classic:meal", "classic:snack"], "notify": "need_hungry" },
+              "icon": "food",  "quickActions": ["classic:meal", "classic:snack"], "notify": "need:hungry" },
   "sick":   { "when": { "type": "flag", "name": "sick" },
-              "icon": "medicine", "quickActions": ["classic:medicine"], "notify": "need_sick" },
+              "icon": "medicine", "quickActions": ["classic:medicine"], "notify": "need:sick" },
   "lights": { "when": { "type": "all", "of": [ { "type": "flag", "name": "asleep" },
                                                { "type": "flag", "name": "lightsOn" } ] },
-              "icon": "light", "quickActions": ["classic:lights-off"], "notify": "need_lights" },
+              "icon": "light", "quickActions": ["classic:lights-off"], "notify": "need:lights" },
   "dirty":  { "when": { "type": "stat", "name": "poops", "min": 1 },
               "icon": "flush", "quickActions": ["classic:flush"] },
   "bored":  { "when": { "type": "stat", "name": "happy", "max": 0 },
-              "icon": "game",  "open": "games", "notify": "need_bored" }
+              "icon": "game",  "open": "games", "notify": "need:bored" }
 }
 ```
 
-`quickActions` name activities; `open` names a screen for needs that can't be met in one tap (a game). A need without `notify` shows the bubble but never notifies.
+`quickActions` name activities; `open` names a screen for needs that can't be met in one tap (a game). A need without `notify` shows the bubble but never notifies; `notify` names the notification text in `content/strings/` (§4.8).
 
 ### 8.4 Quick care from notifications
 
@@ -722,13 +791,13 @@ Every screen is built from a small set of retro components in `:shared` (`ui/ret
 - `RetroScreen`: screen-shape clip (round on the watch, rectangular on the phone), background and pixel grid.
 - `PixelText`: text drawn with a bitmap font.
 - `PixelIcon`, `PixelButton`, `PixelBubble`, `PixelHearts`, `PixelClock` (replaces `TimeText`), `PixelDialog`.
-- `LcdView`: the pet's LCD.
+- `LcdView`: the pet's screen, drawn from its screen file (§4.7).
 
 Material components are not used for visuals. On the watch, Wear Compose still provides navigation, the vertical pager, rotary scrolling and swipe-to-dismiss underneath; those containers live in `:wear`, and the kit itself uses only plain Compose (§3.1).
 
 - **One pixel grid for everything.** The theme sets `gridSize`, the number of logical pixels across the screen. Every component draws whole logical pixels with nearest-neighbour scaling, so icons, text and the LCD line up. With about 64 logical pixels across the Watch5 Pro's 450 px, a logical pixel is 7 px. A 12×12 icon with 1 px of padding is then 98 px, about 49 dp, which meets the 48 dp touch-target minimum (24 §2). The real dp width still has to be measured on the watch (20 §4). The phone uses the same grid with bigger pixels.
-- **Restyling is data.** Icons are `.sprite` files in `content/icons/`, the font is a glyph sheet in `content/fonts/`, and palette, grid size and LCD effect (dot gap, ghosting) are in `themes/*.json`. All of them hot-reload (§10).
-- **Text stays translatable.** Strings live in Android resources and are drawn with the pixel font. The validator checks that every character used by every string exists in the font, so a missing glyph is a build error, not a blank square.
+- **Restyling is data.** Icons are `.sprite` files in `content/icons/`, the font is a glyph sheet in `content/fonts/`, the UI palette and grid size are in `themes/*.json`, and the pet's screen and its looks are in `screens/` and `looks/` (§4.7). All of them hot-reload (§10).
+- **Text stays translatable.** Strings live in `content/strings/` (§4.8) and are drawn with the pixel font. The validator checks that every character used by every string exists in the font, so a missing glyph is a build error, not a blank square.
 - **Accessibility.** Every retro component sets Compose semantics (`contentDescription`, role, state), so TalkBack reads the pixel UI. A **"large pixels"** setting enlarges the grid, which stands in for the system font scale. **Reduce motion** stops idle animations.
 - **Ambient.** A black screen with the pet as an outline frame, no icons, redrawn about once a minute (23 §4).
 - **Tile and complication.** ProtoLayout cannot draw custom fonts, so the tile shows pre-rendered retro bitmaps (pet frame, hearts) as image resources. The complication uses the image complication types.
@@ -745,7 +814,7 @@ sealed interface GameInput {
 }
 ```
 
-- `game.json` declares its canvas size and inputs (§4.3). The generic `GameScreen` scales the canvas into the round screen and converts each touch into canvas coordinates. Most games therefore need no UI code.
+- `game.json` declares its screen and inputs (§4.3), and the game draws on that screen's size and colours. The generic `GameScreen` scales it into the round display and converts each touch into screen-pixel coordinates. Most games therefore need no UI code.
 - **Every game must be playable with taps alone**; the validator enforces it. Rotary is an optional extra.
 - Left/Right becomes "tap the left or right half of the canvas".
 - The contract-test fuzzer (§11) drives each game with random inputs of the kinds it declares.
@@ -806,10 +875,10 @@ flowchart LR
 
 These **contract tests** in `:core` iterate over everything loaded, so a new pet, activity, game or rule is covered the moment it exists:
 
-- **Content:** unique ids; every referenced id exists (pets, sprites, poses, props, scenes, catalog code); every condition and effect names a known stat, variable or flag; every variable is declared; value ranges are sane.
-- **Needs and UI content:** every need's quick actions and `open` screen exist; every icon fits its slot on the pixel grid; every character of every string exists in the pixel font.
+- **Content:** unique ids; every referenced id exists (pets, sprites, poses, props, scenes, catalog code); every condition and effect names a known stat, variable or flag; every variable is declared; value ranges are sane; every file and folder is named after its id (§4).
+- **Needs and UI content:** every need's quick actions and `open` screen exist; every icon fits its slot on the pixel grid; every pet, activity, game and need has English text (§4.8); every character of every string exists in the pixel font.
 - **Evolution graph:** every pet is reachable from its ruleset's `start`, and every non-final pet has a fallback row (no dead ends). Unreachable rows, hidden behind an unconditional row, are flagged.
-- **Sprites and scenes:** sizes fit the LCD and frame dimensions are consistent per pose; every scene track names one existing pose, prop or effect and stays inside the scene's length; a pose a scene needs but a pet lacks is a warning (it falls back to `idle`).
+- **Screens, sprites and scenes:** everything a ruleset reaches is drawn for the ruleset's screen, and every sprite uses only palette numbers that screen has (§4.7); sizes fit the screen and frame dimensions are consistent per pose; every scene track names one existing pose, prop or effect and stays inside the scene's length; a pose a scene needs but a pet lacks is a warning (it falls back to `idle`).
 - **Golden LCD frames:** every pet × pose, every pet × scene (a few sampled times each), the home view in each state, and every game's first frames are rendered to text snapshots. A diff appears in review when art or rendering changes.
 - **Games:** every game declares `tap` among its inputs; random-input fuzzing (taps anywhere on the canvas, plus rotary if declared) with fixed seeds must always finish and return a `GameResult`. Rewards are applied to a sample pet and validated.
 - **Rulesets:** every ruleset is complete (all keys present, every rule and check id in the catalog), and a readable diff against `core:standard` is printed for review; for every ruleset, catch-up stays deterministic and split-invariant (catching up in two parts gives the same state as in one, as in spec 10's V15).
@@ -837,7 +906,7 @@ This revision adds two things that make networked features easier:
 
 | I want to… | Touch | Code? | Get automatically |
 |---|---|---|---|
-| Add a pet | `content/pets/<id>/` (pet.json + sprites) | No | Validation, graph checks, previews, golden frames, dev-panel entry |
+| Add a pet | `content/pets/<id>/` (pet.json + sprites) + its name in `strings/en.json` | No | Validation, graph checks, previews, golden frames, dev-panel entry |
 | Add an evolution path | One row in the source pet's `evolvesTo` | No | Graph and reachability checks |
 | Rebalance | Numbers in pet / ruleset JSON | No | Balance report, hot-reload |
 | Add a food, toy or simple activity | `content/activities/<id>.json` | No | Menu entry on watch and phone, validation |
@@ -853,6 +922,9 @@ This revision adds two things that make networked features easier:
 | Add or change a scene, or a prop | `content/scenes/<id>.json`, `content/props/*.sprite` | No | Pose checks, previews, golden frames for every pet |
 | Add a screen effect | `ScreenEffect` + `Catalog` line | Yes, one class | Usable in every scene |
 | Change the look | `themes/<id>.json` | No | Previews |
+| Change the pet's screen (resolution, colours) | `content/screens/<id>.json`, named by a ruleset | No | Screen checks over all content, previews, golden frames |
+| Add a screen look (a tint such as green, dot gap, ghosting, scanlines) | `content/looks/<id>.json` | No | Previews; selectable in Settings |
+| Add or translate text | `content/strings/<language>.json` | No | English coverage and font glyph checks |
 | Rename or retire a pet | `replaces` on the successor | No | Save-fixture protection |
 | Change the save format | Field with default; `Migration` if needed | Small | Golden save fixtures |
 
@@ -860,7 +932,7 @@ This revision adds two things that make networked features easier:
 
 ## 14. Build order
 
-1. **`:core` vocabulary and loader first:** Condition, Effect, vars, ContentLoader, Validator and text sprites. Then the rule blocks plus `standard.json` (seeded from spec 10), the first pets and activities as data, and Left/Right. Gate: the first scenario tests green.
+1. **`:core` vocabulary and loader first:** Condition, Effect, vars, ContentLoader, Validator and text sprites. Then the rule blocks plus `core-standard.json` (seeded from spec 10), the first pets and activities as data, and Left/Right. Gate: the first scenario tests green.
 2. **Test harness:** contract tests, scenario DSL, golden frames, balance report. From here on, every addition is covered for free.
 3. **`:shared` + `:wear`:** PetRepository, the **retro UI kit** (pixel grid, font, icons, LCD view), the home screen with its data-driven activity ring and need bubble, choice screens, generic game screen, reactions, **dev panel with time-warp and hot-reload**. Ship standalone.
 4. Alarm, `CallNotifier` with **quick-care buttons** and `QuickActionReceiver`, onboarding for the notification and alarm permissions; then tile and complication as retro bitmaps.

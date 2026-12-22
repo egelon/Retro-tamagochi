@@ -7,7 +7,7 @@ Retro-tamagochi is a retro-inspired virtual pet for **Wear OS** (target device: 
 - **Kotlin** for all code: the watch app, the phone app and the shared core. Do not add Java.
 - **Jetpack Compose** for UI (Compose for Wear OS on the watch), built from the project's own retro UI kit rather than Material visuals.
 - **Gradle Kotlin DSL** (`*.gradle.kts`) with a version catalog for the build.
-- **JSON** (comments and trailing commas allowed) and text `.sprite` files for game content in `content/`.
+- **JSON** (comments and trailing commas allowed) and text `.sprite` files for game content in `content/`. Files and folders are named after their id (`forest:mossling` → `forest-mossling`).
 
 ## The architecture is mandatory
 
@@ -17,10 +17,10 @@ Retro-tamagochi is a retro-inspired virtual pet for **Wear OS** (target device: 
 
 | Path | What it contains |
 |---|---|
-| `docs/architecture.md` | **The architecture** (binding). §1 goals; §2 overview diagram; §3 repository layout; §4 content formats (pets, activities, games, rulesets, reactions, themes, and animation as poses, props, scenes and effects); §5 the condition/effect/variable vocabulary; §6 code blocks and `Catalog.kt`; §7 engine and runtime; §8 interaction design (direct touch, need bubble, quick care from notifications, retro UI kit, game input); §9 save compatibility; §10 dev tools; §11 automatic checks; §12 networking seams; §13 cookbook ("how to add X"); §14 build order; §15 change history |
+| `docs/architecture.md` | **The architecture** (binding). §1 goals; §2 overview diagram; §3 repository layout; §4 content formats (pets, activities, games, rulesets, reactions, themes, animation as poses, props, scenes and effects, the pet's screen and its looks, and text); §5 the condition/effect/variable vocabulary; §6 code blocks and `Catalog.kt`; §7 engine and runtime; §8 interaction design (direct touch, need bubble, quick care from notifications, retro UI kit, game input); §9 save compatibility; §10 dev tools; §11 automatic checks; §12 networking seams; §13 cookbook ("how to add X"); §14 build order; §15 change history |
 | `docs/mockups/` | Screen mockups on a Galaxy Watch5 Pro: `galaxy-watch5pro.png` and its source `galaxy-watch5pro.html` (open in a browser). Placeholder art; the layout follows architecture §8 |
 | `research/` | Background research, read-only reference. `00-README.md` and `01`–`06`, `10`: how the original toy works (`10-implementation-spec.md` seeds the first rules). `20-wearos-README.md` and `21`–`25`: Wear OS development (languages and architecture, install and debugging, battery and memory, input, phone companion and device specifics) |
-| `content/` | All game content as data: `rulesets/`, `pets/<id>/` (`pet.json` + `.sprite`), `activities/`, `games/<id>/`, `scenes/`, `props/`, `needs.json`, `reactions.json`, `themes/`, `icons/`, `fonts/` |
+| `content/` | All game content as data: `rulesets/`, `pets/<id>/` (`pet.json` + `.sprite`), `activities/`, `games/<id>/`, `scenes/`, `props/`, `screens/`, `looks/`, `strings/`, `needs.json`, `reactions.json`, `themes/`, `icons/`, `fonts/` |
 | `core/` (`:core`) | Pure Kotlin, **no Android dependencies**. Packages: `model/` (PetState, Action, PetEvent), `lang/` (Condition, Effect, interpreter), `content/` (loader, validator, sprite parser), `engine/` (PetSimulation, ruleset runner), `catalog/` (`Catalog.kt` + one file per code block), `pixel/` (PixelFrame rendering: home view, scenes, games). Tests: contract tests, scenarios, balance report, golden save fixtures |
 | `shared/` (`:shared`) | Android library used by both apps: `AppGraph`, `PetRepository` (DataStore), `CallAlarm`, `CallNotifier`, `QuickActionReceiver`, `BootReceiver` (receivers declared once in its manifest), ViewModels, `GameScreen`, the retro UI kit (`ui/retro/`, plain Compose only), the reaction player, and the dev panel (in `src/debug/`). Packages `content/` as assets |
 | `wear/` (`:wear`) | Thin Wear OS app: screens and navigation (with the Wear Compose containers), tile, complication, ambient handling |
@@ -31,7 +31,7 @@ The `content/` folder and the Gradle modules do not exist yet. Create them exact
 ### Rules to follow
 
 - **Dependency direction:** `:wear` / `:mobile` → `:shared` → `:core`. `:core` depends only on the Kotlin stdlib and kotlinx.serialization. There are exactly four Gradle modules; don't add one without updating the architecture.
-- **Content is data, behaviour is named code blocks.** Pets and their poses, evolutions, numbers, simple activities, game rewards, needs, reactions, scenes, props, icons, fonts and themes go in `content/`. Kotlin is only for rules, scheduler checks, games, unusual activities, custom conditions/effects and screen effects. Each is an object with an `id`, listed in `core/.../catalog/Catalog.kt` and referenced from data by id.
+- **Content is data, behaviour is named code blocks.** Pets and their poses, evolutions, numbers, simple activities, game rewards, needs, reactions, scenes, props, screens, looks, text, icons, fonts and themes go in `content/`. Kotlin is only for rules, scheduler checks, games, unusual activities, custom conditions/effects and screen effects. Each is an object with an `id`, listed in `core/.../catalog/Catalog.kt` and referenced from data by id.
 - **No inheritance** between pet files or between ruleset files. Every file is complete; variants are copies.
 - **Keep the vocabulary closed** (§5). Logic that does not fit belongs in a catalog code block, not in a new condition or effect type, unless the architecture is updated.
 - **The engine is pure and deterministic.** Time enters only as a `now` argument; randomness only from the project's seeded `Rng` stored in `PetState`. No Android or I/O in `:core`.
