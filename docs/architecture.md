@@ -17,6 +17,7 @@
 > - 2026-12-23: after the first play test, sickness and misbehaving come before hunger in `needs.json`, and a sleeping pet asks only for the lights, so the bubble never offers care the pet refuses (§8.3).
 > - 2026-12-23: a third game, **Poop Jump** (§4.3), and falling sick is a call like hunger (§7).
 > - 2026-12-23: calls did not reach the player on the test devices, so nothing may fail silently any more (§7.2, §8.4, §12): the app shows whether calls can arrive and asks again if they can't, exact alarms no longer need a permission from the player, the notification itself vibrates, and the phone notifies when the watch isn't allowed to.
+> - 2026-12-23: **specified, not built yet:** the active period (§7.7). The player chooses the hours in which the pet may be awake; outside them it sleeps and never asks for attention. Until it is built (§14, step 8), the sleeping rules elsewhere in this document describe the app as it is.
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -246,6 +247,7 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
 ```
 
 - **Every pet file is complete and self-contained.** There is no inheritance between pets: all the numbers are in the pet's own file, so you can read and change one pet without looking anywhere else. To make a variant, copy a folder and edit it. The validator rejects files with missing or unknown keys. The pet keeps a **live copy** of its params in its state, so rules may change them over its life (for example, ageing) and a later content edit does not rewrite a living pet.
+- **The hours will move.** `wakeHour` and `sleepHour` become distances from the edges of the player's active period (§7.7, not built yet).
 - **Cross-pack evolutions** need no mechanism: a `to` may name any pet id. Adding a new branch to an existing pet is a one-line edit of that pet's file.
 - **Sprites are text, with four shades (decision 2026-12-22).** A `.sprite` file is a picture made of characters, one per pixel: `.` is transparent, and `0` to `3` are the screen's four shades from lightest to darkest (§4.7). Frames are separated by a blank line, and lines starting with `#` are comments. Text sprites are easy to read, diff in pull requests, and parse in pure Kotlin with no image decoding. The same format carries 16 colours (`0`–`9`, `a`–`f`) and 256 colours (two characters per pixel) when colour screens come. A small optional tool converts PNG to `.sprite` for artists who prefer an editor.
 
@@ -780,6 +782,7 @@ sealed interface Action {
 - **`StartGame` is an action** because it can be refused (a sick pet won't play) and because the game's random seed comes from the pet's `Rng`. That changes the saved seed and keeps games replayable. Quitting with Back sends nothing: no rewards and no costs (§8.6).
 - **`Debug` goes through `submit` like everything else**, so dev-panel edits catch up, save and reschedule the same way. `PetRepository` refuses it in release builds.
 - **Not actions:** tapping the pet for the status overlay, moving between screens, the Settings switches (they are app preferences, not pet state; Pause is the exception, because it changes the pet), and time-warp, which changes `Now` rather than the pet.
+- **Specified, not built yet:** `SetActivePeriod(from, to)`, from Settings → Active period (§7.7).
 - A new kind of action needs a change to this list and to the simulation, so it needs an architecture update. New care options are not new kinds: they are new activity files used through `Do`.
 
 ### 7.4 The player record and the family tree
@@ -837,6 +840,76 @@ The 2026-12-23 review listed what the design had assumed without a decision. The
 - **On first pairing the phone asks** which pet to keep (§12).
 - **The limits:** the longest wait between wake-ups is 48 hours (§7.2), and devices that haven't synced for 30 days stop merging (§12).
 - **The tint formula** of §4.7 (brightness mapped onto a two-colour gradient, mixed by `strength`).
+
+### 7.7 The active period (specified, not built yet)
+
+**Decision (2026-12-23).** The player sets one **active period**, for example 08:00–22:00. **Outside it the pet sleeps, and nothing the pet does makes a sound, buzzes or lights the screen.** Today each pet has fixed hours of its own (§4.1), so a pet can wake before its owner, a baby can call all night, and "Lights out, please!" can arrive after the owner has gone to bed. Those three are what this section removes.
+
+**The setting**
+
+- **Settings → Active period** shows the current hours. Tapping it opens two steps, **Awake from** and **Asleep by**. Each shows one time with a − and a + button that move it by 30 minutes; ✓ goes on, and Back leaves everything as it was. Nothing changes until the second ✓. Times are drawn like the pixel clock (§8.3).
+- **The period lasts 8 to 18 hours.** "Asleep by" only offers times in that range. Shorter would leave no room for play, longer no room for sleep. It may cross midnight (14:00–06:00), so people who work at night can use it too.
+- **The default is 09:00–22:30.** With it, almost every pet keeps the hours it has today; the two that stay up until 23:00 go to bed at 22:00.
+- There is one period for all days. It is always in local time, like everything else (§7.1).
+
+**It is pet state, changed by an action.** `PetState` gets `activePeriod` (two minutes-of-the-day: `from`, `to`), and `Action` gets `SetActivePeriod(from, to)`. It can't be an app preference, because it decides when the pet sleeps: both devices must replay the same hours (§12). A new egg takes the period over from the pet before it, so the player sets it once. The simulation catches up first with the old period, then applies the new one.
+
+**A change works at once.** If the pet is now outside its period, it falls asleep straight away; if it is now inside, it wakes. So that moving the period can't be used to age a pet, the things that happen once a day (age + 1, and the shorter intervals of old age) happen at most once in 16 hours; `lastMorningEpochMs` in `PetState` keeps the time. A baby's nap still adds its day, as now.
+
+**Pets keep their character inside the period.** `wakeHour` and `sleepHour` in `pet.json` are replaced by two distances from its edges, in minutes:
+
+| Param | Meaning | Child | Teen | Adult | Late riser |
+|---|---|---|---|---|---|
+| `wakesLater` | sleeps in this long after the period starts | 0 | 0 | 0 | 60 or 120 |
+| `sleepsEarlier` | goes to bed this long before the period ends | 150 | 90 | 30 | 30 |
+
+A pet can therefore be awake for less than the period, never for more. The two together are at most 240, so even in the shortest period every pet is awake for 4 hours.
+
+**The evening**
+
+- **Bedtime comes before the end of the period**, so that "Lights out, please!" does too. `lightsWindow` goes from 64 to 30 minutes, and every pet from CHILD on has `sleepsEarlier` ≥ `lightsWindow`. An adult with 08:00–22:00 falls asleep at 21:30 and asks for the lights once; if they are still on at 22:00, that is a care mistake, booked silently.
+- **At the end of the period the light goes out by itself.** The same happens, without a call or a mistake, when a pet falls asleep outside the period because the setting was changed.
+- **`Slept` no longer buzzes.** A pet that wants the lights off raises `Called` (reason `lights`), like every other need. A baby's nap and a bedtime in the dark are silent.
+- **A call notification ends with the period.** It is posted with a timeout at the end of the period, so the system removes it without waking the device.
+
+**The night**
+
+- **Everything stands still, as it does now:** needs, timers, poop, sickness, growth and death only move while the pet is awake.
+- **Eggs and babies sleep too.** Today they ignore the clock. Outside the period an egg's timer stops, so an egg started late hatches the next day, and a baby sleeps from the end of the period to its start; its nap timers wait. Neither asks for the lights.
+- **The pet can't be woken.** Opening the app at night shows it asleep, and it refuses care as any sleeping pet does.
+
+**The morning**
+
+- **The pet wakes silently.** Waking raises a new event, `Woke`, which has no sound, haptic or scene in `reactions.json`. It exists so that the wake-up of §7.2 happens and the tile, complication and widget show the pet awake.
+- **If it still needs something, it calls once,** right after waking (`Called`, reason `morning`). Today such a pet stays silent, and the owner finds out from the care mistake.
+- **A call left over from the evening starts again in full.** Its answering time stops overnight and begins anew in the morning, instead of continuing with the few minutes that were left.
+- The morning call can't come before the start of the period. A player who doesn't want to be woken sets the start at or after their alarm.
+
+**What it changes in the balance.** Growth, needs and calls are all counted in waking minutes. A shorter period means fewer calls a day and a pet that grows up over more days; a longer one the opposite. The balance report runs with the shortest, the default and the longest period, to show whether one of them makes the game clearly easier.
+
+**What it touches when it is built**
+
+| Where | Change |
+|---|---|
+| `content/pets/*/pet.json` | `wakesLater` and `sleepsEarlier` instead of `wakeHour` and `sleepHour` (§4.1) |
+| `content/rulesets/*.json` | `lightsWindow` 30 (§4.4) |
+| `content/reactions.json`, `strings/` | `Slept` without haptic and sound, `Woke`; the texts of the setting (§4.5, §4.8) |
+| `:core` | `SetActivePeriod`, `Woke`, the new state fields; the blocks `core:egg`, `core:sleepFreeze`, `core:bedtime` and `core:callWindows`. No new blocks and no new conditions |
+| `:shared` | The Settings row and its two steps; the notification's timeout (§8.4) |
+| Saves (§9) | A schema version and a migration: old saves get the default period, and the living pet's two distances are worked out from its saved hours |
+
+**Checks (§11)**
+
+- **The promise itself:** for every ruleset, for periods of each length including one across midnight, and for owners from perfect to neglectful, whole lives are simulated, and no event with a sound or a haptic may fall outside the period. The one exception is the answer to the player's own tap, such as a sleeping pet refusing food.
+- The validator rejects a pet whose distances add up to more than 240 minutes, and a CHILD, TEEN or ADULT with `sleepsEarlier` < `lightsWindow`.
+- Scenarios: a change of the period while awake and while asleep, the once-in-16-hours rule, an egg started at night, a baby at the end of the period, the morning call, a call carried over the night.
+- Merge: a period changed on one device while the other is away gives the same pet on both (§12).
+
+**Left out on purpose**
+
+- **Following the alarm clock.** Android tells apps the time of the next alarm, but each device only knows its own alarms, so the watch and the phone would disagree about when the pet wakes.
+- **Different hours at the weekend**, and a separate quiet time for notifications. One period covers both wishes for now.
+- An evolution row with an `hour` condition can lie outside a player's period and never match. Every pet already has a fallback row, so it still evolves.
 
 ---
 
@@ -1162,6 +1235,7 @@ This revision adds two things that make networked features easier:
 5. New content, games and rulesets, each as data or one class.
 6. `PetSync` over the Data Layer together with `:mobile` and the merge (§12). The phone runs the pet alone or merged with a watch. There is no phone app before this step.
 7. Peer features (§12).
+8. The active period (§7.7). It doesn't depend on step 7 and may come before it. Gate: the check that no sound or haptic falls outside the period.
 
 ---
 
