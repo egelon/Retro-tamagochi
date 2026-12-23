@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home screen layouts by watch size</title>
+<meta name="claude:search" content="Mockups of a retro pixel virtual pet's home screen on three smartwatch sizes: a small round watch, a large round watch and a square watch. Four layout variants place the care icons differently around a grey 32 by 16 LCD, with 48 dp touch targets and the system's edge-gesture zones drawn on top and automatic pass or fail checks under each screen. Like a UI design review sheet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1d1e1b;--band:#262723;--ink:#ecece6;--mute:#a4a59c;--ok:#8fd18f;--bad:#ff7a66;--line:#3a3b36}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,3.5vw,48px);padding-inline:max(5vw,16px)}
+.w{max-width:1240px;margin:0 auto}
+h1,h2{font-family:Silkscreen,monospace;font-weight:700;line-height:1.05;margin:0 0 10px}
+h1{font-size:clamp(28px,4.6vw,46px)}
+h2{font-size:clamp(20px,2.6vw,28px)}
+p{max-width:72ch;margin:0 0 10px}
+.mute{color:var(--mute);font-size:14px}
+.controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.controls label{display:flex;align-items:center;gap:8px;background:var(--band);border:1px solid var(--line);border-radius:8px;padding:10px 14px;min-height:44px;cursor:pointer;font-size:15px}
+.controls input{width:18px;height:18px;accent-color:#cfcfc6}
+.controls select{font:inherit;font-size:16px;background:#111;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.variant{border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:16px;align-items:end}
+@media(max-width:760px){.row{grid-template-columns:minmax(0,1fr)}}
+.cell{display:flex;flex-direction:column;align-items:center}
+.cell canvas{display:block;image-rendering:pixelated;height:auto}
+.dev{font-weight:600;margin-top:8px;text-align:center}
+.spec{color:var(--mute);font-size:13px;text-align:center}
+ul.checks{list-style:none;padding:0;margin:8px 0 0;font-size:14px;width:100%;max-width:300px}
+ul.checks li{padding:2px 0 2px 22px;position:relative}
+ul.checks li::before{position:absolute;left:0;font-weight:700}
+ul.checks li.ok::before{content:"✓";color:var(--ok)}
+ul.checks li.bad::before{content:"✗";color:var(--bad)}
+.score{font-family:Silkscreen,monospace;font-size:13px;margin-top:6px}
+.legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px;font-size:14px;color:var(--mute)}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;margin-right:6px}
+</style>
+</head>
+<body>
+<header class="band"><div class="w">
+<h1>Home screen layouts by watch size</h1>
+<p>Four ways to place the care icons around the pet's 32×16 screen, each on a small round watch, a Galaxy Watch5 Pro and a square watch, drawn to scale. Every tap target is drawn as a circle of the size chosen below (48 dp to start, Google's minimum for Wear OS); change it to see what smaller targets buy. The checks under each screen are worked out by the page, not drawn by hand.</p>
+<p><strong>Decision (2026-12-23):</strong> E, the slide strip, is the default home layout, and D, pet first, is the alternative in Settings → Home layout (architecture §8.3). A, B and C are kept below for reference.</p>
+<p class="mute">Placeholder art. Sizes assume 2 device pixels per dp; the square watch is Android Studio's square preview size, and real square watches vary.</p>
+<div class="controls">
+<label><input type="checkbox" id="tgt" checked> Show tap targets</label>
+<label><input type="checkbox" id="zone" checked> Show system gesture zones</label>
+<label><input type="checkbox" id="reach" checked> Pet's screen may reach into the zones</label>
+<label>Tap target <select id="size"><option value="48">48 dp ≈ 7.6 mm (Wear OS guideline)</option><option value="40">40 dp ≈ 6.4 mm</option><option value="36">36 dp ≈ 5.7 mm</option><option value="32">32 dp ≈ 5.1 mm</option></select></label>
+<label>UI colour <select id="uic"><option value="amber">Amber</option><option value="white">White</option><option value="grey">Grey</option></select></label>
+</div>
+<div class="legend"><span><i style="background:#8fd18f"></i>tap target fits</span><span><i style="background:#ff7a66"></i>tap target clipped or overlapping</span><span><i style="border:2px dashed #5050ff;border-radius:2px"></i>where drags on the pet start</span><span><i style="background:rgba(255,122,102,.35);border-radius:2px"></i>edge zones: a swipe that starts here belongs to the system</span></div>
+<p class="mute" style="margin-top:12px">With "may reach into the zones" on, the pet's screen can overlap the edge zones, but the pet and the poop, where drags start, must stay outside them; taps work anywhere. With it off, the whole pet screen stays out of the zones. Each layout uses the biggest pet pixel that fits its rules.</p>
+</div></header>
+<main id="main"></main>
+<script>
+{
+const DEVICES = [
+  { name:'Small round', spec:'192 dp · 384 px · e.g. 1.2″ watches', W:384, round:true },
+  { name:'Galaxy Watch5 Pro', spec:'≈225 dp · 450 px · reference device', W:450, round:true },
+  { name:'Square', spec:'≈180 dp · 360 px · varies by watch', W:360, round:false },
+];
+const DP = 2;                      // device px per dp
+const EDGE = 10;                   // keep targets this far inside the edge (burn-in guidance)
+const PAL = ['#e8e8e0','#a8a8a0','#585850','#101010'];   // classic:lcd palette, classic:grey look
+const UIC = { amber:'#f6c453', white:'#f2f2ee', grey:'#b9bab2' };
+const VARIANTS = [
+  { id:'A', title:'A · Ring of eight', text:'Every care group gets its own icon, four on the top arc and four on the bottom, as in the current design. No extra taps, but it needs the most room.',
+    n:8, big:false },
+  { id:'B', title:'B · Ring of six', text:'Five care groups plus "more", which opens a list. Bigger gaps between icons; the least used groups move into the list.',
+    n:6, big:false },
+  { id:'C', title:'C · Four big buttons', text:'Three care groups plus "more", drawn twice as large, with targets 8 dp bigger than the size chosen at the top. Easy to hit on any watch; more care goes through the list.',
+    n:4, big:true },
+  { id:'D', title:'D · Pet first, one care button (chosen: the alternative)', text:'The pet\u2019s screen sits higher and gets all the room the icons would have used. The need bubble still gives one-tap care; everything else is behind one Care button (a pill 8 dp taller than the chosen size) that opens the list below.',
+    n:1, big:true, petFirst:true },
+  { id:'E', title:'E · Slide strip on the right (chosen: the default)', text:'Your idea, borrowed from watch-face colour pickers: all eight care items sit on a strip along the right edge. Turn the bezel or drag up and down to move the strip; the item in the middle is the selected one and its name shows under the pet. Tap the middle item to use it; tap any other item to bring it to the middle, so tap alone reaches everything. When the pet needs something, the strip turns to that item by itself.',
+    note:'Try it: click an icon, scroll over a watch, or use the arrow keys and Enter. The right edge is free on Wear OS (back is a swipe from the left), and the strip only scrolls vertically, so it fits the no-horizontal-swipe rule.',
+    strip:true },
+];
+// 9×9 icons and the pet (our own placeholder art)
+const ICONS = {
+ food:['.........','...###...','..#####..','.#######.','#########','.........','#########','.#######.','..#####..'],
+ light:['...###...','..#...#..','.#.....#.','.#..#..#.','.#.....#.','..#...#..','...###...','...###...','....#....'],
+ game:['.........','..#####..','.#.....#.','#.#...#.#','###..#.##','#.#...#.#','#.......#','.##...##.','.........'],
+ med:['.....###.','....#..##','...#..###','..#..###.','.#..###..','#..###...','#.###....','.##......','.........'],
+ clean:['....#....','....#....','...###...','..#####..','.###.###.','.##.####.','.##.####.','..#####..','...###...'],
+ disc:['...###...','...###...','...###...','...###...','...###...','....#....','.........','...###...','...###...'],
+ stroke:['.........','.##...##.','####.####','#########','#########','.#######.','..#####..','...###...','....#....'],
+ status:['#########','#.......#','#.##.##.#','#.......#','#.#####.#','#.......#','#.###...#','#.......#','#########'],
+ more:['.........','.........','.........','.........','##.##.##.','##.##.##.','.........','.........','.........'],
+};
+const ORDER = ['food','light','game','med','clean','disc','stroke','status'];
+const PET = ['................','.....333333.....','...3311111133...','..311111111113..','.31111111111113.','.31133111133113.','.31133111133113.','.31111111111113.','.31111222211113.','.31111122111113.','..311111111113..','..311111111113..','...3111111113...','....33111133....','...3.333333.3...','................'];
+const MINI_FOOD=['.333.','33333','.....','33333','.333.'];
+const POOP=['..3..','.333.','33333'];
+const F = {A:'010101111101101',B:'110101110101110',C:'011100100100011',D:'110101101101110',E:'111100110100111',F:'111100110100100',G:'011100101101011',H:'101101111101101',I:'111010010010111',K:'101101110101101',L:'100100100100111',M:'101111111101101',N:'110101101101101',O:'010101101101010',P:'111101111100100',R:'110101110101101',S:'011100010001110',T:'111010010010010',U:'101101101101111',V:'101101101101010',Y:'101101010010010',
+ '0':'111101101101111','1':'010110010010111','2':'110001010100111','3':'110001010001110','4':'101101111001001','5':'111100110001110','6':'011100111101111','7':'111001010010010','8':'111101111101111','9':'111101111001110',':':'000010000010000',' ':'000000000000000'};
+const LABELS = { food:'FOOD', light:'LIGHTS', game:'PLAY', med:'MEDICINE', clean:'CLEAN', disc:'SCOLD', stroke:'STROKE', status:'STATUS' };
+
+let state = { tgt:true, zone:true, reach:true, uic:'amber', size:48, sel:0 };
+try { const s = JSON.parse(localStorage.getItem('layouts') || 'null'); if (s) state = { ...state, ...s }; } catch (e) {}
+let flash = 0;
+
+const overlap = (a,b) => a.x < b.x+b.w && b.x < a.x+a.w && a.y < b.y+b.h && b.y < a.y+a.h;
+const circRect = (c,r) => { const nx=Math.max(r.x,Math.min(c.x,r.x+r.w)), ny=Math.max(r.y,Math.min(c.y,r.y+r.h)); return (c.x-nx)**2+(c.y-ny)**2 < c.r*c.r; };
+const mod = (a,n) => ((a % n) + n) % n;
+
+function stripItems(d, tr, W, R, clock) {
+  const t = [];
+  if (d.round) {
+    const rr = R - EDGE - tr, step = 2*Math.asin(Math.min(1, (tr+3)/rr)), maxA = 64*Math.PI/180;
+    for (let k = -6; k <= 6; k++) { const a = k*step; if (Math.abs(a) > maxA) continue;
+      const c = { g:ORDER[mod(state.sel+k, 8)], k, x:R+rr*Math.cos(a), y:R+rr*Math.sin(a), r:tr };
+      if (!circRect(c, clock)) t.push(c); }
+  } else {
+    const x = W - EDGE - tr, step = 2*tr + 6;
+    for (let k = -6; k <= 6; k++) { const y = W/2 + k*step; if (y - tr < clock.y + clock.h + 2 || y + tr > W - EDGE) continue;
+      t.push({ g:ORDER[mod(state.sel+k, 8)], k, x, y, r:tr }); }
+  }
+  return t;
+}
+
+function layout(v, d) {
+  const W = d.W, R = W/2, L = Math.floor(W/64);           // logical pixel: about 64 across
+  const zoneL = { x:0, y:0, w:W*0.2, h:W }, zoneT = { x:0, y:0, w:W, h:W*0.08 };
+  const clock = { w:19*L, h:5*L }; clock.x = Math.round(W/2-clock.w/2); clock.y = Math.round(W*0.06);
+  const tr = (v.big ? state.size + 8 : state.size) * DP / 2;   // target radius in px
+  let lp, t = [], groups;
+  const lcd = {};
+  if (v.strip) {
+    t = stripItems(d, tr, W, R, clock); groups = ORDER;
+  } else {
+    groups = v.petFirst ? ['care'] : ORDER.slice(0, v.n === 8 ? 8 : v.n - 1).concat(v.n === 8 ? [] : ['more']);
+    const half = Math.ceil(groups.length/2), top = groups.slice(0, half), bot = groups.slice(half);
+    if (v.petFirst) {
+      const bh = tr*2, bw = 9*L + textW('CARE', L) + 3*L + bh, dx = bw/2 - bh/2;
+      const y = d.round ? R + Math.sqrt(Math.max(0, (R - EDGE - bh/2)**2 - dx*dx)) - 1 : W - EDGE - tr - 4;
+      t.push({ g:'care', x:W/2, y, r:tr, pill:{ w:bw, h:bh } });
+    } else if (d.round) {
+      const rr = R - EDGE - tr;
+      const spread = { 4:[-54,-18,18,54], 3:[-42,0,42], 2:[-30,30] };
+      top.forEach((g,i)=>{ const a = spread[top.length][i]*Math.PI/180; t.push({ g, x:R+rr*Math.sin(a), y:R-rr*Math.cos(a), r:tr }); });
+      bot.forEach((g,i)=>{ const a = spread[bot.length][i]*Math.PI/180; t.push({ g, x:R+rr*Math.sin(a), y:R+rr*Math.cos(a), r:tr }); });
+    } else {
+      const rowY = [EDGE + tr + clock.h + 8, W - EDGE - tr];
+      [top, bot].forEach((row, k) => row.forEach((g,i)=>{ const step = (W - 2*EDGE) / row.length; t.push({ g, x:EDGE + step*(i+0.5), y:rowY[k], r:tr }); }));
+    }
+  }
+  // the pet's screen: the biggest pet pixel that fits the circle, misses every target and the clock,
+  // and keeps drags out of the edge zones (the whole screen, or only the pet and the poop)
+  const boxOf = () => ({ x:lcd.x-lp, y:lcd.y-lp, w:lcd.w+2*lp, h:lcd.h+2*lp });
+  const dragAreas = () => [{ x:lcd.x+3*lp, y:lcd.y, w:16*lp, h:16*lp }, { x:lcd.x+25*lp, y:lcd.y+13*lp, w:5*lp, h:3*lp }];
+  const zonesClear = () => (state.reach ? dragAreas() : [boxOf()]).every(a => !overlap(a, zoneL) && !overlap(a, zoneT));
+  const place = (shift = 0) => {
+    lcd.w = 32*lp; lcd.h = 16*lp;
+    if (v.strip) {            // start against the strip, then try further left
+      const sel = t.find(c => c.k === 0);
+      lcd.x = Math.round(sel.x - sel.r - 4 - lp - lcd.w - shift);
+      lcd.y = Math.round(W*0.46 - lcd.h/2);
+    } else {
+      lcd.x = Math.round(W/2 - lcd.w/2);
+      lcd.y = Math.round(v.petFirst ? W*0.42 - lcd.h/2 : W/2 - lcd.h/2);
+    }
+  };
+  const fits = () => { const b = boxOf();
+    const inC = d.round ? [[b.x,b.y],[b.x+b.w,b.y],[b.x,b.y+b.h],[b.x+b.w,b.y+b.h]].every(([px,py])=>Math.hypot(px-R,py-R) <= R - EDGE) : b.x >= EDGE && b.x+b.w <= W-EDGE;
+    return inC && zonesClear() && !overlap(b, clock) && !t.some(c => (c.pill ? [-1,1].map(k => ({ x:c.x + k*(c.pill.w/2 - c.pill.h/2), y:c.y, r:c.pill.h/2 })) : [c]).some(k => circRect(k, b)));
+  };
+  let found = false;
+  for (lp = L + 4; lp >= Math.max(3, L - 1) && !found; lp--)
+    for (let sh = 0; sh <= (v.strip ? W/3 : 0); sh += 4) { place(sh); if (fits()) { found = true; lp++; break; } }
+  if (!found) { lp = L; place(); }
+  // checks
+  const inCirc = c => d.round ? Math.hypot(c.x-R, c.y-R) + c.r <= R - EDGE + 0.5 : c.x-c.r >= EDGE-0.5 && c.x+c.r <= W-EDGE+0.5 && c.y-c.r >= EDGE-0.5 && c.y+c.r <= W-EDGE+0.5;
+  const caps = c => c.pill ? [-1,1].map(k => ({ x:c.x + k*(c.pill.w/2 - c.pill.h/2), y:c.y, r:c.pill.h/2 })) : [c];
+  t.forEach(c => { c.bad = [];
+    if (!caps(c).every(inCirc)) c.bad.push('edge');
+    t.forEach(o => { if (o!==c && Math.hypot(o.x-c.x,o.y-c.y) < o.r+c.r - 0.5) c.bad.push('target'); });
+    if (caps(c).some(k => circRect(k, lcd))) c.bad.push('lcd');
+    if (caps(c).some(k => circRect(k, clock))) c.bad.push('clock');
+  });
+  const lcdInCircle = !d.round || [[lcd.x-lp,lcd.y-lp],[lcd.x+lcd.w+lp,lcd.y-lp],[lcd.x-lp,lcd.y+lcd.h+lp],[lcd.x+lcd.w+lp,lcd.y+lcd.h+lp]].every(([x,y])=>Math.hypot(x-R,y-R) <= R - EDGE);
+  const box = { x:lcd.x-lp, y:lcd.y-lp, w:lcd.w+2*lp, h:lcd.h+2*lp };
+  const checks = [
+    [t.every(c=>!c.bad.includes('edge')), 'Every tap target fits inside the screen'],
+    [t.every(c=>!c.bad.includes('target')), 'No two tap targets overlap'],
+    [t.every(c=>!c.bad.includes('lcd')), 'No tap target covers the pet'],
+    [t.every(c=>!c.bad.includes('clock')), 'Room for the clock at the top'],
+    [zonesClear(), state.reach ? 'Drags start on the pet or poop, outside the edge zones' : 'The pet\u2019s screen stays out of the system edge zones'],
+    [lcdInCircle, 'The pet\u2019s screen is not cut by the round edge'],
+  ];
+  return { W, L, lp, lcd, clock, t, checks, zoneL, zoneT, groups, tr, drag: state.reach ? dragAreas() : [boxOf()] };
+}
+
+function drawSpr(x, a, ox, oy, s, col) { x.fillStyle = col; a.forEach((r,j)=>[...r].forEach((ch,i)=>{ if (ch==='#') x.fillRect(ox+i*s, oy+j*s, s, s); })); }
+function drawText(x, str, ox, oy, s, col) { x.fillStyle = col; let cx = ox; [...str].forEach(ch => { const g = F[ch] || F[' ']; for (let j=0;j<5;j++) for (let i=0;i<3;i++) if (g[j*3+i]==='1') x.fillRect(cx+i*s, oy+j*s, s, s); cx += 4*s; }); }
+const textW = (str, s) => str.length*4*s - s;
+
+function drawLcd(x, lcd, lp) {
+  x.fillStyle = '#c9c9c0'; x.fillRect(lcd.x-lp, lcd.y-lp, lcd.w+2*lp, lcd.h+2*lp);
+  const cell = (cx, cy, idx) => { x.fillStyle = PAL[idx]; const g = lp >= 5 ? 1 : 0; x.fillRect(lcd.x+cx*lp, lcd.y+cy*lp, lp-g, lp-g); };
+  for (let j=0;j<16;j++) for (let i=0;i<32;i++) cell(i,j,0);
+  PET.forEach((r,j)=>[...r].forEach((ch,i)=>{ if (ch!=='.') cell(3+i, j, +ch); }));
+  // need bubble with food
+  for (let j=0;j<9;j++) for (let i=0;i<10;i++) { const edge=i===0||j===0||i===9||j===8, corner=(i===0||i===9)&&(j===0||j===8); if (!corner && edge) cell(21+i, 1+j, 3); }
+  cell(20, 7, 3); cell(19, 8, 3);
+  MINI_FOOD.forEach((r,j)=>[...r].forEach((ch,i)=>{ if (ch!=='.') cell(23+i, 3+j, +ch); }));
+  POOP.forEach((r,j)=>[...r].forEach((ch,i)=>{ if (ch!=='.') cell(25+i, 13+j, +ch); }));
+}
+
+function shape(x, d, W) { x.beginPath(); if (d.round) x.arc(W/2, W/2, W/2, 0, Math.PI*2); else x.roundRect(0, 0, W, W, 28); }
+function frame(x, d, W) { if (!d.round) { x.strokeStyle = '#3a3b36'; x.lineWidth = 2; x.beginPath(); x.roundRect(1,1,W-2,W-2,28); x.stroke(); } }
+
+function render(canvas, v, d) {
+  const m = layout(v, d), W = m.W, x = canvas.getContext('2d');
+  canvas.width = W; canvas.height = W; canvas._m = m;
+  x.clearRect(0,0,W,W);
+  x.save(); shape(x, d, W); x.fillStyle = '#000'; x.fill(); x.clip();
+  const ui = UIC[state.uic];
+  drawLcd(x, m.lcd, m.lp);
+  const cs = m.L; drawText(x, '10:09', Math.round(W/2 - textW('10:09', cs)/2), m.clock.y, cs, ui);
+  m.t.forEach(c => {
+    if (c.g === 'care') {
+      const s = m.L, iw = 9*s, label = 'CARE', lw = textW(label, m.L), bw = c.pill.w, bh = c.pill.h;
+      x.fillStyle = '#2a2a26'; x.beginPath(); x.roundRect(c.x-bw/2, c.y-bh/2, bw, bh, bh/2); x.fill();
+      drawSpr(x, ICONS.stroke, Math.round(c.x - (iw+lw+2*m.L)/2), Math.round(c.y - iw/2), s, ui);
+      drawText(x, label, Math.round(c.x - (iw+lw+2*m.L)/2 + iw + 2*m.L), Math.round(c.y - 2.5*m.L), m.L, ui);
+    } else if (v.strip) {
+      const s = c.k === 0 && c.r >= 9*m.L*0.9 ? m.L : Math.max(2, Math.min(m.L, Math.floor(c.r*1.5/9)));
+      if (c.k === 0) {
+        const pulse = performance.now() - flash < 260 ? 1.12 : 1;
+        x.fillStyle = '#33332e'; x.beginPath(); x.arc(c.x, c.y, c.r*pulse, 0, Math.PI*2); x.fill();
+      }
+      x.globalAlpha = c.k === 0 ? 1 : Math.max(0.28, 0.8 - 0.22*Math.abs(c.k));
+      drawSpr(x, ICONS[c.g], Math.round(c.x - 4.5*s), Math.round(c.y - 4.5*s), s, ui);
+      x.globalAlpha = 1;
+    } else {
+      const s = v.big ? m.L*2 : m.L;
+      drawSpr(x, ICONS[c.g], Math.round(c.x - 4.5*s), Math.round(c.y - 4.5*s), s, ui);
+      if (c.g === 'food') { x.strokeStyle = ui; x.lineWidth = 2; x.beginPath(); x.arc(c.x, c.y, 6.5*s, 0, Math.PI*2); x.stroke(); }
+    }
+  });
+  if (v.strip) {   // the selected item's name under the pet
+    const sel = m.t.find(c => c.k === 0), label = LABELS[sel.g], s = m.L;
+    drawText(x, label, Math.round(m.lcd.x + m.lcd.w/2 - textW(label, s)/2), m.lcd.y + m.lcd.h + 3*m.lp, s, ui);
+  }
+  if (state.zone) {
+    x.fillStyle = 'rgba(255,122,102,.28)';
+    x.fillRect(m.zoneL.x, m.zoneL.y, m.zoneL.w, m.zoneL.h); x.fillRect(m.zoneT.x+m.zoneL.w, m.zoneT.y, m.zoneT.w-m.zoneL.w, m.zoneT.h);
+    x.setLineDash([6,5]); x.strokeStyle = 'rgba(80,80,255,.9)'; x.lineWidth = 2; m.drag.forEach(a => x.strokeRect(a.x, a.y, a.w, a.h)); x.setLineDash([]);
+  }
+  if (state.tgt) m.t.forEach(c => {
+    x.lineWidth = 3; x.strokeStyle = c.bad.length ? '#ff7a66' : '#8fd18f';
+    x.beginPath(); if (c.pill) x.roundRect(c.x-c.pill.w/2, c.y-c.pill.h/2, c.pill.w, c.pill.h, c.pill.h/2); else x.arc(c.x, c.y, c.r, 0, Math.PI*2); x.stroke();
+  });
+  x.restore(); frame(x, d, W);
+  return m;
+}
+
+function renderList(canvas, d) {
+  const W = d.W, R = W/2, L = Math.floor(W/64), x = canvas.getContext('2d'), ui = UIC[state.uic];
+  canvas.width = W; canvas.height = W;
+  x.save(); shape(x, d, W); x.fillStyle = '#000'; x.fill(); x.clip();
+  const rowH = (state.size + 8) * DP, gap = 8, items = ['food','clean','med','light','game'];
+  let full = 0;
+  [-2,-1,0,1,2].forEach((k, n) => {
+    const cy = R + k*(rowH + gap), far = Math.abs(cy - R) + rowH/2;
+    const w = d.round ? (far < R - EDGE ? 2*Math.sqrt((R - EDGE)**2 - far**2) : 0) : W - 2*EDGE;
+    const g = items[n], bx = R - w/2, y = cy - rowH/2;
+    if (w < rowH) {                       // cut off by the screen edge: show it the way a scrolling list does
+      return;
+    }
+    if (y >= EDGE && y + rowH <= W - EDGE) full++;
+    x.fillStyle = '#2a2a26'; x.beginPath(); x.roundRect(bx, y, w, rowH, rowH/2); x.fill();
+    const cw = 9*L + 3*L + textW(LABELS[g], L);
+    if (cw <= w - rowH*0.6) {
+      const ox = Math.round(R - cw/2);
+      drawSpr(x, ICONS[g], ox, Math.round(cy - 4.5*L), L, ui);
+      drawText(x, LABELS[g], ox + 12*L, Math.round(cy - 2.5*L), L, ui);
+    } else drawSpr(x, ICONS[g], Math.round(R - 4.5*L), Math.round(cy - 4.5*L), L, ui);
+    if (state.tgt) { x.lineWidth = 3; x.strokeStyle = '#8fd18f'; x.beginPath(); x.roundRect(bx, y, w, rowH, rowH/2); x.stroke(); }
+  });
+  x.restore(); frame(x, d, W);
+  return full;
+}
+
+function cellHtml(id, d, v) { return `<div class="cell"><canvas id="${id}" ${v.strip ? 'tabindex="0" class="strip"' : ''} style="width:min(100%, ${Math.round(d.W*0.66)}px)" role="img" aria-label="${d.name} watch${v.strip ? ': click an icon to turn the strip, click the middle one to use it, or scroll' : ''}"></canvas><div class="dev">${d.name}</div><div class="spec">${d.spec}</div><ul class="checks" id="${id}-c"></ul><div class="score" id="${id}-s"></div></div>`; }
+
+const main = document.getElementById('main');
+main.innerHTML = VARIANTS.map(v => `<section class="band variant"><div class="w"><h2>${v.title}</h2><p>${v.text}</p>${v.note ? `<p class="mute">${v.note}</p>` : ''}<div class="row">${DEVICES.map((d,i)=>cellHtml(`c${v.id}${i}`, d, v)).join('')}</div></div></section>`).join('')
+  + `<section class="band variant"><div class="w"><h2>The care list</h2><p>What "more" opens in B and C, and what Care opens in D: one row per care group, scrolled with a vertical swipe or the bezel. Rows are 8 dp taller than the tap-target size chosen at the top. On a round screen the rows near the top and bottom get narrow, so they lose their labels first.</p><div class="row">${DEVICES.map((d,i)=>`<div class="cell"><canvas id="list${i}" style="width:min(100%, ${Math.round(d.W*0.66)}px)" role="img" aria-label="Care list on a ${d.name} watch"></canvas><div class="dev">${d.name}</div><div class="spec">${d.spec}</div><div class="score" id="list${i}-s"></div></div>`).join('')}</div></div></section>`
+  + `<section class="band variant"><div class="w"><h2>Status and Settings</h2><p>With the slide strip, vertical drags and the bezel turn the strip, so the home screen is one screen rather than a pager. Status and Settings are the last items of the strip, and in the pet-first layout the last rows of the care list.</p></div></section>`;
+
+function draw() {
+  VARIANTS.forEach(v => DEVICES.forEach((d,i) => {
+    const id = `c${v.id}${i}`, m = render(document.getElementById(id), v, d);
+    const ok = m.checks.filter(c=>c[0]).length;
+    document.getElementById(id+'-c').innerHTML = m.checks.map(([pass, label]) => `<li class="${pass?'ok':'bad'}">${label}</li>`).join('');
+    const btn = v.strip ? `${m.t.length} of 8 icons in view` : `${m.groups.length} button${m.groups.length>1?'s':''}`;
+    document.getElementById(id+'-s').textContent = `${ok} of ${m.checks.length} checks pass · pet pixel ${m.lp} px · ${btn}`;
+  }));
+  DEVICES.forEach((d,i) => { const n = renderList(document.getElementById(`list${i}`), d); document.getElementById(`list${i}-s`).textContent = `${n} full row${n===1?'':'s'} in view`; });
+}
+
+const save = () => { try { localStorage.setItem('layouts', JSON.stringify(state)); } catch (e) {} };
+const turn = k => { state.sel = mod(state.sel + k, 8); save(); draw(); };
+const use = () => { flash = performance.now(); draw(); setTimeout(draw, 280); };
+document.querySelectorAll('canvas.strip').forEach(cv => {
+  cv.addEventListener('click', e => {
+    const b = cv.getBoundingClientRect(), m = cv._m, px = (e.clientX - b.left) * m.W / b.width, py = (e.clientY - b.top) * m.W / b.height;
+    const hit = m.t.find(c => Math.hypot(c.x - px, c.y - py) <= c.r);
+    if (hit) hit.k === 0 ? use() : turn(hit.k);
+  });
+  cv.addEventListener('wheel', e => { e.preventDefault(); turn(e.deltaY > 0 ? 1 : -1); }, { passive:false });
+  cv.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); turn(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); turn(-1); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); use(); }
+  });
+});
+const reach = document.getElementById('reach');
+reach.checked = state.reach; reach.addEventListener('change', () => { state.reach = reach.checked; save(); draw(); });
+const tgt = document.getElementById('tgt'), zone = document.getElementById('zone'), uic = document.getElementById('uic'), size = document.getElementById('size');
+tgt.checked = state.tgt; zone.checked = state.zone; uic.value = state.uic; size.value = String(state.size);
+tgt.addEventListener('change', () => { state.tgt = tgt.checked; save(); draw(); });
+zone.addEventListener('change', () => { state.zone = zone.checked; save(); draw(); });
+uic.addEventListener('change', () => { state.uic = uic.value; save(); draw(); });
+size.addEventListener('change', () => { state.size = +size.value; save(); draw(); });
+draw();
+}
+</script>
+</body>
+</html>
