@@ -1,6 +1,6 @@
-# Architecture proposal: retro virtual pet for Wear OS + Android
+# Digital Pet architecture: a retro virtual pet for Wear OS + Android
 
-> **Status:** proposal, revision 3 (2026-12-15). Revision 2 cut the design to four modules. This revision keeps those four modules and sets **ease of adding and changing things** as the top priority. It builds on `research/10-implementation-spec.md` ("spec 10") and `research/20–25` (Wear OS platform facts); references like "23 §7" point to those files. §15 lists what changed from revision 2 and why.
+> **Status:** adopted and binding (see `CLAUDE.md`): revision 3 (2026-12-15) plus the changes listed below. Revision 2 cut the design to four modules. This revision keeps those four modules and sets **ease of adding and changing things** as the top priority. It builds on `research/10-implementation-spec.md` ("spec 10") and `research/20–25` (Wear OS platform facts); references like "23 §7" point to those files. §15 lists what changed from revision 2 and why.
 >
 > **Changes since revision 3:**
 > - 2026-12-17: `PetEngine` is renamed `PetSimulation` and `PetStore` is renamed `PetRepository`. Only the names changed; their jobs are the same.
@@ -10,6 +10,7 @@
 > - 2026-12-22: animations are built from poses, props, scenes and effects (§4.6). Pets' `animations` become `poses`; activities and reactions name a scene.
 > - 2026-12-22: ids name their pack and their file (§4). Sprites have four shades. The pet's screen (resolution and colours) is a configurable file, ready for colour screens later, and screen looks (a tint such as green, LCD effects) are separate files you can swap (§4.7). All text lives in `content/strings/` (§4.8).
 > - 2026-12-23: product decisions: the app is **Digital Pet** (`com.egelon.digitalpet`), runs on any Wear OS watch, is sideloaded for now and has no backup (§3.1); one pet at a time with a player record and family tree (§7.4); a pause buried in Settings (§7.5); retro beeps as data (§4.9). Both the watch and the phone run the pet, alone or together, and their copies merge (§12). Stroking the pet and swiping poop away are optional gestures (§8.1).
+> - 2026-12-23: review fixes: the event list (§7), ruleset fallbacks for missing pets (§4.4, §9), the content and version check before a merge (§12), time-warp and sync (§10), and stale wording throughout.
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -26,7 +27,7 @@ We judge the architecture on three things for each kind of change: **how many pl
 | New game | Kotlin class + list line | Kotlin class + **one catalog line** + `game.json` (menu, sprites, rewards as data) |
 | New mechanic | Edit the monolithic engine; risk breaking existing behaviour | **One rule class**, with its id added to the ruleset file(s) where it should run. Scenario tests show what it changed |
 | Game modes (easy, hardcore, a seasonal event) | Not supported | **A ruleset file**: copy an existing one and edit its lists and numbers |
-| Feedback (sound, haptic, notification text) | Spread over UI code | **One `reactions.json`** |
+| Feedback (sound, haptic, scene) | Spread over UI code | **One `reactions.json`**; notification texts in `strings/` |
 | Rename or remove a pet | Breaks old saves | `replaces` alias + save migration fixtures; the validator blocks unsafe removals |
 | Confidence after a change | Hand-written tests | **Automatic** validation, previews, golden frames and fuzzing for every item, plus scenario tests that describe the behaviour we want |
 
@@ -58,19 +59,20 @@ flowchart TB
     subgraph CORE[":core — pure Kotlin, no Android"]
         LOADER["ContentLoader<br/>JSON + text sprites → Content"]
         VALID["Validator<br/>ids · references · graph · sprites · variables"]
-        CAT["Catalog.kt — the one code registry<br/>rules · checks · code activities · games ·<br/>custom conditions and effects"]
+        CAT["Catalog.kt — the one code registry<br/>rules · checks · code activities · games ·<br/>custom conditions and effects · screen effects"]
         LANG["Shared vocabulary<br/>Condition · Effect · Var"]
-        ENGINE["PetSimulation<br/>runs the pet's ruleset<br/>advanceTo · apply · nextEventAt"]
-        LCDF["Pixel renderer → PixelFrame<br/>pet LCD · game canvases"]
+        ENGINE["PetSimulation<br/>runs the pet's ruleset<br/>advanceTo · apply · nextEventAt · merge"]
+        LCDF["Pixel renderer → PixelFrame<br/>home view · scenes · games"]
     end
 
     subgraph SHARED[":shared — Android library used by both apps"]
         STORE["PetRepository<br/>refresh() · submit(Action)"]
-        DS[("DataStore<br/>PetState snapshot")]
+        DS[("DataStore<br/>SaveFile: pet · record · sync log")]
         ALARM["CallAlarm · CallNotifier<br/>QuickActionReceiver · BootReceiver"]
         REACT["Reaction player<br/>sound · haptic · scene"]
-        VM["PetViewModel · GameScreen<br/>retro UI kit (pixel text, icons, LCD)"]
+        VM["ViewModels · GameScreen<br/>retro UI kit (pixel text, icons, LCD)"]
         DEV["Dev panel (debug builds only)<br/>time-warp · edit state · hot-reload · save export"]
+        SYNC["PetSync<br/>swaps action logs with the other device"]
     end
 
     subgraph APPS["Thin app modules"]
@@ -94,6 +96,7 @@ flowchart TB
     VM --> LCDF
     DEV --> STORE
     DEV --> LOADER
+    SYNC --> STORE
     WEAR --> VM
     MOB --> VM
     WEAR --> STORE
@@ -137,11 +140,11 @@ content/
   themes/classic-retro.json  UI palette, pixel grid size, background
 
 core/src/main/kotlin/…
-  model/      PetState, Action, PetEvent, Var
+  model/      PetState, Action, PetEvent, Var, SaveFile, PlayerRecord, SyncLog
   lang/       Condition, Effect (the shared vocabulary) + interpreter
   content/    ContentLoader, Content, Validator, sprite parser
-  engine/     PetSimulation, Ruleset runner
-  catalog/    Catalog.kt + one file per code block (rules, checks, games, custom conditions)
+  engine/     PetSimulation, Ruleset runner, player record updates, Merge (§12)
+  catalog/    Catalog.kt + one file per code block (rules, checks, games, custom conditions and effects, screen effects)
   pixel/      PixelFrame composition: home view, scene renderer, game canvases (§4.6)
 core/src/test/…
   contract/     auto-generated tests over every content item (§11)
@@ -177,7 +180,7 @@ mobile/                the phone Activity and screens · optional home-screen wi
 - **The app is called Digital Pet, and both apps use `applicationId = "com.egelon.digitalpet"` and the same signing key.** The Data Layer only connects apps with a matching package name and signature, and Google Play requires it for a watch app with a phone app (21 §3.3, 25 §1.2). `namespace` may differ per module. The package name never changes once released.
 - **Any Wear OS watch, round or square**, on Wear OS 3 or later (`minSdk = 30`, 21 §2.4). The Galaxy Watch5 Pro is the reference device and must always work. Screen sizes and shapes are handled by the UI kit (§8.3, §8.5), and Compose previews cover a small round, a large round and a square watch.
 - **Sideloaded for now** (adb or Wi-Fi ADB, 22 §2), signed with our own release key. Google Play's rules (target SDK deadlines, permission declarations, the store listing) apply once we publish there.
-- **No backup.** Both apps set `android:allowBackup="false"` and exclude the save from device-to-device transfer, so a pet stays on the watch it lives on and is lost with it.
+- **No backup.** Both apps set `android:allowBackup="false"` and exclude the save from device-to-device transfer, so the pet lives only on the player's own devices. With a watch and a phone paired, losing one device keeps the pet on the other; with one device, the pet is lost with it.
 - **The phone app ships together with `PetSync`** (§12, §14). The phone can run the pet on its own, with no watch at all, and when a watch is paired the two copies merge, so the player still has one pet.
 
 ---
@@ -186,7 +189,7 @@ mobile/                the phone Activity and screens · optional home-screen wi
 
 All content files are JSON, read by kotlinx.serialization with `allowComments = true` and `allowTrailingComma = true`, so hand-written files can carry notes. Polymorphic entries use a `"type"` field, which is the library's default class discriminator.
 
-**Ids, packs and file names (decision 2026-12-22).** Every item has a permanent id of the form `pack:name`, for example `forest:mossling`. The **pack** is the part before the colon. A pack is simply every item with that prefix, so it needs no file of its own. A file or folder is named after its id with `:` replaced by `-` (`pets/forest-mossling/`, `activities/classic-snack.json`), and the validator rejects a mismatch. Pack names are our own words, never names from the original toy. Sprite files (`.sprite`) are referenced by file name rather than by id.
+**Ids, packs and file names (decision 2026-12-22).** Every item has a permanent id of the form `pack:name`, for example `forest:mossling`. The **pack** is the part before the colon. A pack is simply every item with that prefix, so it needs no file of its own. A file or folder is named after its id with `:` replaced by `-` (`pets/forest-mossling/`, `activities/classic-snack.json`), and the validator rejects a mismatch. Pack names are our own words, never names from the original toy. Sprite files (`.sprite`) are referenced by file name rather than by id. Entries inside one shared file are named within that file instead: needs in `needs.json` (`hungry`) and events in `reactions.json` (`Called`).
 
 ### 4.1 A pet: one folder
 
@@ -297,6 +300,8 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
   "vars": { "gamesWon": { "default": 0, "max": 9999, "resetOn": "never" } },
   "start": "classic:egg",
   "screen": "classic:lcd",                    // every pet, scene and game this mode reaches is drawn for it (§4.7)
+  "fallbacks": { "EGG": "classic:egg", "BABY": "classic:baby", "CHILD": "classic:child",
+                 "TEEN": "classic:teen", "ADULT": "classic:adult" },   // when a save names a pet that no longer exists (§9)
   "activities": "all", "games": "all"
 }
 ```
@@ -317,6 +322,8 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
             "loneliness": { "default": 0, "max": 100,  "resetOn": "evolve" } },            // ◀ new variable
   "start": "classic:egg",
   "screen": "classic:lcd",                    // every pet, scene and game this mode reaches is drawn for it (§4.7)
+  "fallbacks": { "EGG": "classic:egg", "BABY": "classic:baby", "CHILD": "classic:child",
+                 "TEEN": "classic:teen", "ADULT": "classic:adult" },   // when a save names a pet that no longer exists (§9)
   "activities": "all", "games": "all"
 }
 ```
@@ -381,7 +388,7 @@ Notification texts in `needs.json` are keys into `content/strings/` (§4.8). A t
 - **Who uses scenes:** each activity names its scene (§4.2), and each event in `reactions.json` names one (§4.5). The reaction player in `:shared` plays them.
 - **A missing pose falls back to `idle`**, and the validator warns about it so the gap gets drawn. A pet without `idle` is an error.
 - **Rendering is pure.** `:core`'s `pixel/` package turns a scene, the pet and a time in milliseconds into a `PixelFrame`. Scenes therefore get previews and golden frames on the JVM, like everything else (§10, §11).
-- **Reduce motion** shows a scene's last frame instead of playing it.
+- **Reduce motion** (the system's remove-animations setting) shows a scene's last frame instead of playing it.
 
 **The home view** is the living picture on the home screen: the pet wandering, poops on the floor, the skull when sick, Zs when asleep, the dark screen when the lights are off, the egg wobbling. It is code in `pixel/` (`HomeView`), because its layout depends on the pet's state. Every picture it draws is a pose or a prop, so restyling it is still data. Its wandering uses a pattern computed from the time, not the pet's `Rng`, so watching the pet never changes it.
 
@@ -609,7 +616,7 @@ interface MiniGame<G> {                      // pure state machine on its own pi
 
 ```mermaid
 flowchart LR
-    subgraph MIN["Every awake minute — ruleset.minuteRules, in file order"]
+    subgraph MIN["Every minute — ruleset.minuteRules, in file order"]
         direction LR
         R2["core:egg"] --> R3["core:sleepFreeze"] --> R4["…"] --> R5["forest:loneliness<br/>(only in forest-modern.json)"] --> R6["core:evolutionTimer"]
     end
@@ -626,7 +633,7 @@ flowchart LR
 
 ---
 
-## 7. The engine and runtime (unchanged in spirit)
+## 7. The engine and runtime
 
 ```kotlin
 @Serializable
@@ -661,9 +668,9 @@ data class SaveFile(                // one pet at a time, saved together with th
 
 The runtime is as in revision 2:
 - `PetRepository.refresh()` / `submit(Action)` is the only way to read or change the pet, with DataStore `updateData` serialising writers. **There is one pet at a time.** It is stored with the player record in one `SaveFile`, so both change in the same write.
-- Every entry point (Activity, Tile, Complication, alarm, boot) catches up, saves and schedules **one** wake-up from `nextEventAt`: an exact alarm when `SCHEDULE_EXACT_ALARM` is granted, else `setAndAllowWhileIdle` (23 §5.3, §7.3).
+- Every entry point (Activity, Tile, Complication, alarm, boot, notification quick action, dev panel, and the merge of the other device's actions) catches up, saves and schedules **one** wake-up from `nextEventAt`: an exact alarm when `SCHEDULE_EXACT_ALARM` is granted, else `setAndAllowWhileIdle` (23 §5.3, §7.3).
 - Nothing runs in the background (23 §7).
-- The engine's `PetEvent`s go to the **reaction player**, which looks them up in `reactions.json`.
+- The engine's `PetEvent`s go to the **reaction player**, which looks them up in `reactions.json`. The first set of events is `Hatched`, `Called`, `Slept`, `Pooped`, `Evolved`, `LaidEgg`, `Died` and `Refused`. An activity's own scene comes from the activity file, not from an event. `reactions.json` and the player record key on these names, so a new event needs an architecture update.
 - After every change, `CallNotifier.sync(state)` posts, updates or cancels the call notification, with quick-care buttons taken from `needs.json` (§8.4).
 
 ### 7.1 Time comes from the system clock
@@ -754,7 +761,7 @@ data class Life(
 
 ## 8. Interaction: direct touch, retro look everywhere
 
-**Mockup:** [`docs/mockups/galaxy-watch5pro.png`](mockups/galaxy-watch5pro.png) shows the home screen, a choice screen, the status page, a game, notification quick care and ambient mode on a Galaxy Watch5 Pro. Its source is [`galaxy-watch5pro.html`](mockups/galaxy-watch5pro.html): open it in a browser. The art is placeholder; the layout follows this section and the 64×64 pixel grid of §8.5.
+**Mockup:** [`docs/mockups/galaxy-watch5pro.png`](mockups/galaxy-watch5pro.png) shows the home screen, a choice screen, the status page, a game, notification quick care and ambient mode on a Galaxy Watch5 Pro. Its source is [`galaxy-watch5pro.html`](mockups/galaxy-watch5pro.html): open it in a browser. The art is placeholder; the layout follows this section and the 64×64 pixel grid of §8.5. It predates some later decisions (square watches, gestures, pause, screen looks) and will be refreshed.
 
 **Decisions (2026-12-16):**
 - **Direct touch only.** There are no emulated A/B/C buttons and no selection cursor: you tap what you want.
@@ -800,6 +807,8 @@ flowchart TB
     HOME -- "tap game icon" --> GAME["Game<br/>(game list first if several)"]
     GAME --> RESULT["Result screen"] --> HOME
     SETTINGS -- "new egg" --> CONFIRM["Pixel confirm dialog"]
+    HOME -- "the pet has died" --> DEATH["Death screen<br/>New egg: the laid egg, if any (§7.4)"]
+    HOME -- "paused" --> PAUSED["Paused banner<br/>Resume (§7.5)"]
     NOTIF["Call notification"] -- "tap body" --> HOME
     NOTIF -- "action button" --> STORE["PetRepository.submit<br/>(no screen opens)"]
     TILE["Tile · complication"] -- "tap" --> HOME
@@ -873,7 +882,7 @@ sequenceDiagram
 ### 8.5 A retro UI kit instead of Material
 
 Every screen is built from a small set of retro components in `:shared` (`ui/retro/`):
-- `RetroScreen`: screen-shape clip (round on the watch, rectangular on the phone), background and pixel grid.
+- `RetroScreen`: screen-shape clip (round or square on the watch, rectangular on the phone), background and pixel grid.
 - `PixelText`: text drawn with a bitmap font.
 - `PixelIcon`, `PixelButton`, `PixelBubble`, `PixelHearts`, `PixelClock` (replaces `TimeText`), `PixelDialog`.
 - `LcdView`: the pet's screen, drawn from its screen file (§4.7).
@@ -883,7 +892,7 @@ Material components are not used for visuals. On the watch, Wear Compose still p
 - **One pixel grid for everything.** The theme sets `gridSize`, the target number of logical pixels across the screen. The kit adjusts it for each watch so that a logical pixel is a whole number of device pixels and an icon's touch target is at least 48 dp; watches of every size therefore get sharp pixels and targets big enough to tap. Every component draws whole logical pixels with nearest-neighbour scaling, so icons, text and the LCD line up. With about 64 logical pixels across the Watch5 Pro's 450 px, a logical pixel is 7 px. A 12×12 icon with 1 px of padding is then 98 px, about 49 dp, which meets the 48 dp touch-target minimum (24 §2). The real dp width still has to be measured on the watch (20 §4). The phone uses the same grid with bigger pixels.
 - **Restyling is data.** Icons are `.sprite` files in `content/icons/`, the font is a glyph sheet in `content/fonts/`, the UI palette and grid size are in `themes/*.json`, and the pet's screen and its looks are in `screens/` and `looks/` (§4.7). All of them hot-reload (§10).
 - **Text stays translatable.** Strings live in `content/strings/` (§4.8) and are drawn with the pixel font. The validator checks that every character used by every string exists in the font, so a missing glyph is a build error, not a blank square.
-- **Accessibility.** Every retro component sets Compose semantics (`contentDescription`, role, state), so TalkBack reads the pixel UI. A **"large pixels"** setting enlarges the grid, which stands in for the system font scale. **Reduce motion** stops idle animations.
+- **Accessibility.** Every retro component sets Compose semantics (`contentDescription`, role, state), so TalkBack reads the pixel UI. A **"large pixels"** setting enlarges the grid, which stands in for the system font scale. The system's **remove animations** setting stops idle animations and scenes (§4.6).
 - **Ambient.** A black screen with the pet as an outline frame, no icons, redrawn about once a minute (23 §4).
 - **Tile and complication.** ProtoLayout cannot draw custom fonts, so the tile shows pre-rendered retro bitmaps (pet frame, hearts) as image resources. The complication uses the image complication types.
 
@@ -899,7 +908,7 @@ sealed interface GameInput {
 }
 ```
 
-- `game.json` declares its screen and inputs (§4.3), and the game draws on that screen's size and colours. The generic `GameScreen` scales it into the round display and converts each touch into screen-pixel coordinates. Most games therefore need no UI code.
+- `game.json` declares its screen and inputs (§4.3), and the game draws on that screen's size and colours. The generic `GameScreen` scales it into the display and converts each touch into screen-pixel coordinates. Most games therefore need no UI code.
 - **Every game must be playable with taps alone**; the validator enforces it. Rotary is an optional extra.
 - Left/Right becomes "tap the left or right half of the canvas".
 - The contract-test fuzzer (§11) drives each game with random inputs of the kinds it declares.
@@ -912,7 +921,7 @@ sealed interface GameInput {
 |---|---|
 | Behaviour changes by accident | Scenario tests and golden frames state the behaviour we want. An intended change updates them in the same commit, so reviewers see it; an accidental one fails CI. |
 | Old saves stop loading after a field change | The `SaveFile` (pet and player record, §7.4) is decoded with `ignoreUnknownKeys = true`, `coerceInputValues = true` and default values. A schema change is a `Migration(fromVersion) { json -> json }` on the raw JSON tree. **Golden save fixtures** from every released schema version must load in CI. |
-| A pet is renamed or removed | Ids are permanent. Renaming means adding the old id to the new pet's `"replaces"`. If a save names an id nobody replaces, the pet falls back to its ruleset's default for that stage and emits `Refused("missing-content")`. The validator fails the build if an id used by a save fixture disappears without a `replaces`. |
+| A pet is renamed or removed | Ids are permanent. Renaming means adding the old id to the new pet's `"replaces"`. If a save names an id nobody replaces, the pet becomes the ruleset's `fallbacks` pet for its stage (§4.4) and emits `Refused("missing-content")`. The validator fails the build if an id used by a save fixture disappears without a `replaces`. |
 | A variable is renamed or dropped | Variables are declared in the ruleset. Unknown saved variables are kept (they may belong to a newer version), and missing ones get their declared default. |
 | A typo in data | The validator reports file + JSON path + reason, for example `pets/forest-mossling/pet.json $.evolvesTo[1].when.of[0].name: unknown variable "gamesWom"`. It runs in `:core` tests and at debug app start-up. |
 
@@ -922,13 +931,14 @@ sealed interface GameInput {
 
 **Dev panel** (debug builds only, in `:shared`'s `src/debug/` source set, §3.1):
 - **Time-warp** ×1 / ×60 / ×600 and **"skip to next event"** (uses `nextEventAt`, §7.2). Real elapsed time is what feeds catch-up, so warping is just a different `Now` for `PetRepository`. The time of day follows the warped clock (§7.1), so warping also reaches bedtime and wake-up.
+- **Time-warp and sync don't mix.** Once time-warp or a `Debug` edit has been used, the device stops syncing, and on its next connection it takes the other device's copy instead of merging. Warped times never reach another device's pet.
 - **Edit state:** pick species, stage and ruleset; set any stat, variable or flag; set the random seed; raise any event. Each edit is an `Action.Debug` sent through `PetRepository.submit` (§7.3).
 - **Hot-reload content:**
   ```bash
-  adb push content /data/local/tmp/content && adb shell run-as <applicationId> cp -r /data/local/tmp/content files/content-override
+  adb push content /data/local/tmp/content && adb shell run-as com.egelon.digitalpet cp -r /data/local/tmp/content files/content-override
   ```
   Then press *Reload*. Debug builds prefer `files/content-override/` over the packaged assets. This works over Wi-Fi ADB on the watch (22 §2).
-- **Save export/import:** share the current `PetState` JSON, so a bug report carries its exact repro, and load a saved scenario.
+- **Save export/import:** share the current `SaveFile` JSON, so a bug report carries its exact repro, and load a saved scenario.
 
 **In the IDE and on the JVM** (no device needed):
 - **Auto-previews:** a Compose `@PreviewParameter` provider enumerates all loaded pets × poses, pets × scenes and all games, so every new pet appears in Android Studio previews by itself.
@@ -966,17 +976,18 @@ These **contract tests** in `:core` iterate over everything loaded, so a new pet
 - **Screens, sprites and scenes:** everything a ruleset reaches is drawn for the ruleset's screen, and every sprite uses only palette numbers that screen has (§4.7); sizes fit the screen and frame dimensions are consistent per pose; every scene track names one existing pose, prop or effect and stays inside the scene's length; a pose a scene needs but a pet lacks is a warning (it falls back to `idle`).
 - **Golden LCD frames:** every pet × pose, every pet × scene (a few sampled times each), the home view in each state, and every game's first frames are rendered to text snapshots. A diff appears in review when art or rendering changes.
 - **Games:** every game declares `tap` among its inputs; random-input fuzzing (taps anywhere on the canvas, plus rotary if declared) with fixed seeds must always finish and return a `GameResult`. Rewards are applied to a sample pet and validated.
+- **Gestures and the player record:** every activity with a `gesture` also has a menu entry (§8.1); replaying a series of lives gives the expected player record (§7.4).
 - **Rulesets:** every ruleset is complete (all keys present, every rule and check id in the catalog), and a readable diff against `core:standard` is printed for review; for every ruleset, catch-up stays deterministic and split-invariant (catching up in two parts gives the same state as in one, as in spec 10's V15); merging two devices' logs gives the same pet and record whichever device merges, in whatever order and however many steps (§12).
 - **Catalog hygiene:** a warning for code blocks no content uses, and an error for ids used by content but missing from the catalog.
 - **Scenario tests:** the behaviour we want, written in the scenario DSL. The first ones are adapted from spec 10 §12.1; they change whenever we deliberately change the design.
 
 ---
 
-## 12. Networking: same three seams, now with content identity
+## 12. Sync between devices, and networking seams
 
-Nothing is built for networking yet. Revision 2's seams remain:
+Revision 2's networking seams remain, and watch ↔ phone sync (step 6 of §14) is the first thing built on them:
 - a serialisable `Action` with a UUID, and `PetRepository.submit` as the single entry point;
-- one serialisable, versioned `PetState`;
+- one serialisable, versioned `SaveFile`;
 - a pure, shared engine.
 
 Watch ↔ phone sync is still one `PetSync` class over the Data Layer (25 §8).
@@ -1005,12 +1016,13 @@ data class LoggedAction(val action: Action, val now: Now, val deviceId: String)
 - **Apart for a long time.** If the devices haven't met for 30 days, a log can no longer be merged. On the next connection the copy with the most recent action is kept, and the other device takes a copy of it. This bounds both the log and the cost of a merge.
 - **Notifications.** Each device schedules its own wake-up from its own copy. While a watch with the app is connected, only the watch notifies and buzzes. The phone notifies only when it can't reach a watch, so a phone-only player still gets reminders and a watch wearer gets one buzz, not two.
 - **Clocks.** Actions are ordered by the clock of the device that made them. A phone and a watch normally agree within seconds, which doesn't change the order of minute-based play.
+- **Same content and code, or no merge.** A replay only matches if both devices run the same content and the same rule code. When they connect, each sends a hash of its content and its app version. If they differ, sync waits and both apps say which one needs updating. This matters while sideloading, because the two apps are installed separately.
 - **Checks.** Merge tests in `:core` require the same result whichever device merges, whatever order the logs arrive in, and whether the logs are merged in one step or several (§11).
 
 A `PeerLink` interface (send, receive, discover) is extracted only when a second transport (BLE, Wi-Fi LAN or a server) is actually built.
 
 This revision adds two things that make networked features easier:
-- **Content identity.** Every pack and ruleset gets a content hash at load time. A future handshake exchanges `rulesetId + hash` and the list of pet ids, and both devices know at once whether they can run each other's pets.
+- **Content identity.** Every pack and ruleset gets a content hash at load time. The sync handshake (above) uses it today; future peer features exchange `rulesetId + hash` and the list of pet ids, and both devices know at once whether they can run each other's pets.
 - **Content is data.** A visiting friend's pet can bring its `pet.json` and `.sprite` files with it, because they are data and not code. Effects are deterministic, so two devices running the same ruleset and actions reach the same state, which is what 2-player games and shared pets need.
 
 ---
@@ -1046,9 +1058,9 @@ This revision adds two things that make networked features easier:
 
 ## 14. Build order
 
-1. **`:core` vocabulary and loader first:** Condition, Effect, vars, ContentLoader, Validator and text sprites. Then the rule blocks plus `core-standard.json` (seeded from spec 10), the first pets and activities as data, and Left/Right. Gate: the first scenario tests green.
+1. **`:core` vocabulary and loader first:** Condition, Effect, vars, ContentLoader, Validator and text sprites. Then the rule blocks plus `core-standard.json` (seeded from spec 10), the first pets and activities as data, Left/Right, and the player record (it must be in the first release, §7.4). Gate: the first scenario tests green.
 2. **Test harness:** contract tests, scenario DSL, golden frames, balance report. From here on, every addition is covered for free.
-3. **`:shared` + `:wear`:** PetRepository, the **retro UI kit** (pixel grid, font, icons, LCD view), the home screen with its data-driven activity ring and need bubble, choice screens, generic game screen, reactions, **dev panel with time-warp and hot-reload**. Ship standalone.
+3. **`:shared` + `:wear`:** PetRepository, the **retro UI kit** (pixel grid, font, icons, LCD view), the home screen with its data-driven activity ring and need bubble, choice screens, generic game screen, reactions, scenes, screens and looks, strings, the sound synthesizer, the pet gestures, pause, **dev panel with time-warp and hot-reload**. Ship standalone.
 4. Alarm, `CallNotifier` with **quick-care buttons** and `QuickActionReceiver`, onboarding for the notification and alarm permissions; then tile and complication as retro bitmaps.
 5. New content, games and rulesets, each as data or one class.
 6. `PetSync` over the Data Layer together with `:mobile` and the merge (§12). The phone runs the pet alone or merged with a watch. There is no phone app before this step.
@@ -1080,4 +1092,5 @@ This revision adds two things that make networked features easier:
 - **Compile-time checking of content is replaced by the validator.** It must give precise errors and run in the build and at debug start-up; it is part of step 1, not an afterthought.
 - **Runtime content loading.** The JSON is a few tens of KB, parsed once per process and cached. Its cost on the watch's cold start should be measured with the Macrobenchmark setup in 22 §5.
 - **Creative freedom needs its own definition of "correct".** With no original to match, the scenario tests and the balance report are what say the game behaves as intended. Keep them current, and treat a change to them as a design decision.
+- **The merge is the hardest part to get right.** It depends on exact determinism across devices and app versions. The merge tests (§11) and the content and version check (§12) are what keep it safe.
 - **The hot-reload path** uses `run-as`, which works only on debuggable builds. It never ships in release builds.
