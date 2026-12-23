@@ -11,6 +11,7 @@
 > - 2026-12-22: ids name their pack and their file (§4). Sprites have four shades. The pet's screen (resolution and colours) is a configurable file, ready for colour screens later, and screen looks (a tint such as green, LCD effects) are separate files you can swap (§4.7). All text lives in `content/strings/` (§4.8).
 > - 2026-12-23: product decisions: the app is **Digital Pet** (`com.egelon.digitalpet`), runs on any Wear OS watch, is sideloaded for now and has no backup (§3.1); one pet at a time with a player record and family tree (§7.4); a pause buried in Settings (§7.5); retro beeps as data (§4.9). Both the watch and the phone run the pet, alone or together, and their copies merge (§12). Stroking the pet and swiping poop away are optional gestures (§8.1).
 > - 2026-12-23: review fixes: the event list (§7), ruleset fallbacks for missing pets (§4.4, §9), the content and version check before a merge (§12), time-warp and sync (§10), and stale wording throughout.
+> - 2026-12-23: answers to the review: one mode for now, the classic one (§4.4); each screen pixel is a solid square, starting with the classic 32×16 screen and the `classic:grey` look (§4.7); the player picks a three-letter name for each pet from a list (§4.8, §7.4); a `chance` condition (§5); New egg on a living pet releases it (§7.4); sound starts on on the phone (§4.9); drags on the pet stay clear of the system's edge gestures (§8.1); iPhones are out of scope (§3.1); and the defaults the review assumed are confirmed (§7.6). The home screen layout for small watches is still open, with mockups to choose from (§8.3).
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -114,9 +115,8 @@ flowchart TB
 ```
 content/
   rulesets/
-    core-standard.json       the main mode: rule order + global numbers + declared variables + screen
-                             (first version seeded from spec 10 §3, §4.1)
-    core-easy.json           example mode: a copy of core-standard.json with gentler numbers
+    core-standard.json       the one mode for now, the classic one: rule order + global numbers +
+                             declared variables + screen (first version seeded from spec 10 §3, §4.1)
   pets/
     classic-child/
       pet.json               numbers, evolutions, poses (first pets seeded from spec 10 §4.3, §5.2)
@@ -128,6 +128,7 @@ content/
   games/
     classic-left-right/  game.json  *.sprite
   needs.json                 what the pet can ask for: bubble icon, quick actions, notification (§8.3)
+  names.json                 the three-letter names the player picks from for a new pet (§4.8)
   reactions.json             event → sound, haptic, scene
   scenes/                    classic-feed-meal.json  classic-flush.json  classic-evolve.json  …   short timelines (§4.6)
   props/                     meal.sprite  syringe.sprite  poop.sprite  skull.sprite  z.sprite  …
@@ -179,6 +180,7 @@ mobile/                the phone Activity and screens · optional home-screen wi
 - **`AppGraph` lives in `:shared`.** It loads the content and creates `PetSimulation` and `PetRepository`. Each app creates one `AppGraph` when its process starts; there is no dependency-injection framework.
 - **The app is called Digital Pet, and both apps use `applicationId = "com.egelon.digitalpet"` and the same signing key.** The Data Layer only connects apps with a matching package name and signature, and Google Play requires it for a watch app with a phone app (21 §3.3, 25 §1.2). `namespace` may differ per module. The package name never changes once released.
 - **Any Wear OS watch, round or square**, on Wear OS 3 or later (`minSdk = 30`, 21 §2.4). The Galaxy Watch5 Pro is the reference device and must always work. Screen sizes and shapes are handled by the UI kit (§8.3, §8.5), and Compose previews cover a small round, a large round and a square watch.
+- **Android only.** iPhones and other Apple devices are out of scope for now: there is no iPhone app, and the phone app is for Android phones.
 - **Sideloaded for now** (adb or Wi-Fi ADB, 22 §2), signed with our own release key. Google Play's rules (target SDK deadlines, permission declarations, the store listing) apply once we publish there.
 - **No backup.** Both apps set `android:allowBackup="false"` and exclude the save from device-to-device transfer, so the pet lives only on the player's own devices. With a watch and a phone paired, losing one device keeps the pet on the other; with one device, the pet is lost with it.
 - **The phone app ships together with `PetSync`** (§12, §14). The phone can run the pet on its own, with no watch at all, and when a watch is paired the two copies merge, so the player still has one pet.
@@ -307,8 +309,8 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
 ```
 
 ```jsonc
-// content/rulesets/forest-modern.json — a mode with a new mechanic, leaving standard alone:
-// a full copy of core-standard.json with three edits (marked ◀)
+// content/rulesets/forest-modern.json — an example only, not shipped: how a mode with a new
+// mechanic would be added, leaving standard alone. A full copy of core-standard.json with three edits (marked ◀)
 {
   "id": "forest:modern",
   "minuteRules":     ["core:egg", "core:dead", "core:sleepFreeze", "core:napTimer",
@@ -328,6 +330,7 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
 }
 ```
 
+- **One mode for now (decision 2026-12-23):** `core:standard`, the classic one, is the only ruleset we ship. Its numbers start from spec 10 and are tuned freely from there (balance report, §11). Other modes, like the example above, come later as more ruleset files.
 - Each pet save records its `rulesetId`, so changing one mode never changes pets that live in another.
 - **Every ruleset file is complete and self-contained**, like pet files: no inheritance between rulesets. The whole rule order, every number and every variable of a mode can be read in one file. An easy mode or a seasonal event is a full copy with its differences edited in: still data, not a code fork. The validator rejects missing keys, and a test prints the differences between any ruleset and `core:standard`, so reviewers can still see what a mode changes.
 - `resetOn` (`never`, `evolve`, `death`) covers rules such as "care mistakes reset at each evolution".
@@ -412,6 +415,17 @@ Notification texts in `needs.json` are keys into `content/strings/` (§4.8). A t
 ```
 
 ```jsonc
+// content/looks/classic-grey.json: the default look: the palette's own greys, untinted
+{
+  "id": "classic:grey",
+  "tint": { "dark": "#101010", "light": "#e8e8e0", "strength": 0 },   // strength 0: no tint
+  "dotGap": 0.08,                                             // a faint gap between dots
+  "ghosting": 0.15,
+  "scanlines": 0
+}
+```
+
+```jsonc
 // content/looks/classic-pea-green.json: a green LCD
 {
   "id": "classic:pea-green",
@@ -428,7 +442,8 @@ Notification texts in `needs.json` are keys into `content/strings/` (§4.8). A t
 - **Each ruleset names its screen** (§4.4), and so does every pet, scene and game (§4.1, §4.3, §4.6). The validator checks that everything a ruleset can reach is drawn for that ruleset's screen. A colour pet therefore lives in a ruleset of its own, and each save keeps its screen through its `rulesetId`.
 - **Sprites store palette numbers, not colours:** `0`–`3` on a 4-colour screen, `0`–`f` on 16, `00`–`ff` on 256.
 - **`PixelFrame` is a screen-sized grid of palette numbers.** The home view, scenes, games and screen effects all work on numbers. Only `LcdView` turns them into colours: palette first, then the look. Golden frames are written with the same characters as sprites. Each screen effect (§6) declares the colour counts it supports, and the validator checks it against every screen that uses it.
-- **Scaling.** `LcdView` scales the screen by the largest whole number of device pixels that fits its area, so every screen pixel is the same size and stays sharp.
+- **Each screen pixel is drawn as a solid square** of device pixels (decision 2026-12-23). `LcdView` picks the largest whole number of device pixels that fits its area, so a low-resolution screen gets big squares and a high-resolution one small squares, and every square is the same size and sharp. A look can then add its dot gap between the squares.
+- **The first screen is the classic one:** `classic:lcd`, 32×16 pixels in four greys, shown with the `classic:grey` look. It stays the only screen until we add a colour one.
 - **Later colour screens** are a screen file plus content drawn for it. 16 colours keep one character per pixel, and 256 colours use two. Beyond 256 colours (direct colour, as on later handhelds) a text format stops being practical; that sprite format, most likely PNG, is decided when we get there. Sprites with their own small palettes (several palettes on one screen) are also left until then.
 - **Names are our own.** Looks are named for what they look like (`pea-green`), not after consoles or other products.
 - The UI kit's icons and font use the same sprite format, coloured by the theme's palette.
@@ -453,6 +468,17 @@ Notification texts in `needs.json` are keys into `content/strings/` (§4.8). A t
 - **English only at launch.** The pixel font leaves room for more characters, so a language with accents or another alphabet is a strings file plus new glyphs.
 - **The one Android string resource** is the app's name in the launcher, "Digital Pet", because Android reads it from the manifest before any content loads.
 
+**Pet names (decision 2026-12-23).** Each new pet gets a three-letter name, picked by the player from a fixed list. There is no free typing for now.
+
+```jsonc
+// content/names.json: the names offered when a new egg starts; our own, never names from the original toy
+{ "names": ["BEA", "KIP", "MOX", "NUB", "PIP", "ROO", "ZED"] }
+```
+
+- **The pick is part of New egg** (§7.4): the first egg, a new family and the egg a pet laid all ask for a name. The name screen is a list of large buttons, one per name.
+- **The name is pet data, not text to translate:** it lives in the save (`PetState.name`, `Life.name`), so a later change to the list never renames a living pet.
+- The validator checks that every name is exactly three letters A–Z, that each letter is in the pixel font, and that there are no duplicates.
+
 ### 4.9 Sounds
 
 **Decision (2026-12-23).** Sounds are simple retro beeps described as data, played by a tiny synthesizer in `:shared`. They are original by construction, take a few hundred bytes, and hot-reload like other content.
@@ -467,7 +493,7 @@ Notification texts in `needs.json` are keys into `content/strings/` (§4.8). A t
 ```
 
 - **The synthesizer** in `:shared` turns the notes into a short square or triangle wave and plays it with Android's audio output. It needs no audio files and no library.
-- **Off by default on the watch.** The watch speaker is for alerts (24 R2), so sound is a Settings switch that starts off. Haptics carry the feedback until it is switched on.
+- **Off by default on the watch, on by default on the phone** (decision 2026-12-23). The watch speaker is for alerts (24 R2), so on the watch sound is a Settings switch that starts off, and haptics carry the feedback until it is switched on. On the phone sound starts on, and the phone's Settings has a switch to turn it off. Each device keeps its own choice as an app preference, not pet state.
 - **Melodies are our own.** No tune is copied from the original toy (research/00-README §5).
 - The validator checks every pitch name and length, and that each sound named in `reactions.json` exists.
 
@@ -513,6 +539,9 @@ classDiagram
         +any
         +not
     }
+    class ChanceCond {
+        +percent
+    }
     class CustomCond {
         +id: Catalog block
     }
@@ -523,6 +552,7 @@ classDiagram
     Condition <|-- StageCond
     Condition <|-- ScoreCond
     Condition <|-- AllAnyNot
+    Condition <|-- ChanceCond
     Condition <|-- CustomCond
 
     class Effect {
@@ -566,7 +596,8 @@ classDiagram
 ```
 
 - **Names resolve in one place.** A `Stats.kt` file maps each built-in name to a typed `PetState` field, so engine rules keep typed, fast field access. Content-declared variables live in `PetState.vars: Map<String, Int>`, with defaults and bounds from the ruleset.
-- **Closed on purpose:** about eight condition types and five effect types, with no loops and no arithmetic expressions. Anything more complex is a `custom`/`code` block in Kotlin, referenced by id. This keeps the vocabulary from growing into a scripting language.
+- **`chance` is the one random condition** (decision 2026-12-23): `{ "type": "chance", "percent": 25 }` is true one time in four. Each time it is evaluated it draws one number from the pet's seeded `Rng` (§7), so a replay or a merge (§12) gets the same answer. It may be used where the simulation evaluates conditions and saves the result: evolution rows, activity and game effects, game rewards and `refuseIf`. It may not be used in `needs.json` or scenes, which the UI evaluates without changing the pet; the validator rejects it there.
+- **Closed on purpose:** nine condition types and five effect types, with no loops and no arithmetic expressions. Anything more complex is a `custom`/`code` block in Kotlin, referenced by id. This keeps the vocabulary from growing into a scripting language.
 - **Effects are deterministic and pure.** The interpreter returns a new state plus events. It never calls Android, so effects are testable on the JVM and replay identically on another device (§12).
 
 ---
@@ -647,6 +678,7 @@ data class PetState(
     val lastProcessedEpochMs: Long,
     val lifeId: String,                 // this life, for the player record (§7.4)
     val parentLifeId: String? = null,   // the pet whose egg this one hatched from
+    val name: String = "",              // three letters, picked from content/names.json (§4.8)
     val pausedAtEpochMs: Long? = null,  // non-null while paused (§7.5)
 )
 
@@ -705,7 +737,7 @@ sealed interface Action {
     data class Do(val activityId: String, ...) : Action          // care: menu, need bubble, notification button
     data class StartGame(val gameId: String, ...) : Action       // checks refuseIf; draws the game's seed from the pet's Rng
     data class FinishGame(val gameId: String, val result: GameResult, ...) : Action  // applies game.json rewards
-    data class NewEgg(...) : Action                              // after the confirm dialog; starts a new life (§7.4)
+    data class NewEgg(val name: String, ...) : Action            // after the confirm and the name pick; starts a new life (§7.4)
     data class Pause(...) : Action                               // from Settings → More, after a confirm (§7.5)
     data class Resume(...) : Action                              // tap "Resume" on the paused home screen
     data class Debug(val change: DebugChange, ...) : Action      // dev panel only; refused in release builds
@@ -734,17 +766,22 @@ data class PlayerRecord(
 data class Life(
     val lifeId: String,
     val parentLifeId: String?,                // null: the first of a new family
+    val name: String = "",                    // the name the player picked (§4.8)
     val generation: Int,                      // 1 for a new family, parent + 1 for a child
     val rulesetId: String,
     val stages: List<StageEntry>,             // each pet id it became, with the time it became it
     val bornEpochMs: Long,
     val endedEpochMs: Long? = null,           // null while alive
+    val ending: Ending? = null,               // DIED or RELEASED; null while alive
     val ageDays: Int = 0,
 )
+
+enum class Ending { DIED, RELEASED }
 ```
 
 - **The record is updated from events.** A pure function in `:core`, `PlayerRecord.after(step)`, reads the `Hatched`, `Evolved` and `Died` events of each `Step`, and `PetRepository` saves the result in the same write as the pet. The record is tested on the JVM like the simulation.
 - **The family tree comes from eggs.** An old pet can lay an egg before it dies (spec 10 §3.5). Then **New egg** hatches that egg as its child: same family, `parentLifeId` set, generation + 1. Otherwise **New egg** starts a new family. The `NewEgg` action's UUID becomes the new `lifeId`, so no extra randomness is needed.
+- **New egg while the pet is alive is allowed** (decision 2026-12-23), behind a confirm dialog that says the current pet will be released. Its life ends with `ending = RELEASED`, the same as the pet left behind on first pairing (§12). A released pet is not a death, but its age still counts toward `bestAgeDays`.
 - **Showing it** (a family tree screen, a list of past pets) is UI work for later. Everything it needs is already in the record.
 - The record is part of the save, so §9 applies: it has a schema version, new fields get defaults, and golden save fixtures include it.
 
@@ -756,6 +793,17 @@ data class Life(
 - **The home screen shows the pet asleep under a "Paused" banner** with one button, **Resume**. Tapping it sends `Resume`, and time runs again from that moment.
 - **The time of day is real.** A pet paused in the morning and resumed in the evening resumes in the evening: if it's past bedtime, it falls asleep straight away.
 - The player record notes nothing about pauses, and age counts only unpaused time.
+
+### 7.6 Defaults confirmed in the review
+
+The 2026-12-23 review listed what the design had assumed without a decision. These are now decisions:
+- **At most one watch and one phone** share a pet (§12).
+- **The stages are EGG, BABY, CHILD, TEEN, ADULT and DEAD.** Death is permanent: there is no revive, only New egg.
+- **Stroking the pet** is a small happiness boost with a cooldown, both numbers in `classic:stroke`'s file (§8.1).
+- **Haptics are on by default** on both devices, and the system's Do Not Disturb is respected.
+- **On first pairing the phone asks** which pet to keep (§12).
+- **The limits:** the longest wait between wake-ups is 48 hours (§7.2), and devices that haven't synced for 30 days stop merging (§12).
+- **The tint formula** of §4.7 (brightness mapped onto a two-colour gradient, mixed by `strength`).
 
 ---
 
@@ -783,7 +831,8 @@ data class Life(
 | Not used | Horizontal swipes for navigation (they fight the system back swipe), long-press (hidden), multi-touch, wrist gestures, stem buttons, the Home key (never delivered to apps) | — |
 
 How the gestures stay out of the way of the system:
-- **They only count inside the pet's screen** (`LcdView`), which sits in the middle of the display. That area consumes its own drags, so a stroke never reaches swipe-to-dismiss. The outer edge stays free, and a swipe that starts there is always Back (24 §2.3, §2.4).
+- **They only count inside the pet's screen** (`LcdView`), and only when the drag starts on the pet or on a poop. That area consumes its own drags, so a stroke never reaches swipe-to-dismiss.
+- **They stay clear of the system's edge gestures** (decision 2026-12-23). A drag that starts in the left 20% of the screen, where Back starts (24 §2.3), or in the top 8%, where Samsung's quick panel opens, always goes to the system, never to the pet. The pet's screen may reach into those zones so that it can be as large as possible, but the pet and the poop must be drawn outside them; the UI kit checks this for each layout and watch size (§8.3). Where swipe-to-dismiss is not already limited to the edge, the home screen uses the edge-only version (24 §2.4).
 - **Each gesture names an activity.** An activity file can add `"gesture": "stroke"` or `"gesture": "swipe-poop"`. The stroke runs a new activity such as `classic:stroke` (a small happiness boost, its numbers in its file), which also has a menu entry. Swiping poop away runs `classic:flush`, the same activity as the Clean icon. The validator rejects an activity with a gesture but no menu entry, so tapping always stays enough.
 - **The list of gestures is closed**, like the vocabulary: `stroke` and `swipe-poop`. A new gesture is UI code in the kit plus an architecture update.
 - Gestures are off in ambient mode, and TalkBack users use the tap paths.
@@ -819,8 +868,9 @@ Back from any screen returns towards home; back on home leaves the app.
 ### 8.3 The home screen
 
 - **Layout.** The pet's LCD sits in the centre of the screen. On a round watch, up to eight activity icons sit on a ring around it, on the top and bottom arcs; on a square watch they sit in a row above and a row below it. The ring is **generated from content**: one icon per `menu.group` (§4.2), in `order`. If content defines more groups than fit, the last slot becomes "more" and opens a list.
+- **The layout for small watches is still open (2026-12-23).** With 48 dp tap targets, the ring of eight doesn't fit a small round or a square watch. [`docs/mockups/small-screens.html`](mockups/small-screens.html) compares five layouts on a small round watch, the Galaxy Watch5 Pro and a square watch, with tap-target sizes from 32 to 48 dp: A a ring of eight, B a ring of six plus "more", C four big buttons, D the pet first with one Care button, and E a strip of icons on the right edge that slides up and down (like a watch face's colour picker). The kit may use different layouts on different sizes. The choice is recorded here once made.
 - **One tap acts.** If a group has one activity (Clean, Medicine), tapping its icon applies it at once. If it has several (Food → Meal or Snack), the tap opens a choice screen with one large pixel button per activity. Adding a third food therefore needs no UI change.
-- **Feedback comes from `reactions.json`.** Success plays the activity's scene with a `Confirm` haptic. A refusal plays the `Refused` scene with a `Reject` haptic. Sound is optional and off by default (the watch speaker is for alerts; 24 R2).
+- **Feedback comes from `reactions.json`.** Success plays the activity's scene with a `Confirm` haptic. A refusal plays the `Refused` scene with a `Reject` haptic. Sound is optional: off by default on the watch (its speaker is for alerts; 24 R2) and on by default on the phone (§4.9).
 - **Need bubble.** When the pet has an unmet need (`needs.json`, below), a pixel speech bubble with that need's icon appears next to it. Tapping the bubble runs the need's first quick action, or opens the choice screen if it lists several. Most care becomes a single tap on the thing the pet is asking for.
 - **Tap the pet** to show a status overlay (hearts, age) for two seconds, with a short reaction scene (§4.6).
 - **No accidental care.** In ambient mode the first tap only wakes the screen, and nothing is tappable while dimmed. Destructive actions (new egg) always ask for confirmation. There are no hidden long-press actions.
@@ -971,12 +1021,12 @@ flowchart LR
 These **contract tests** in `:core` iterate over everything loaded, so a new pet, activity, game or rule is covered the moment it exists:
 
 - **Content:** unique ids; every referenced id exists (pets, sprites, poses, props, scenes, catalog code); every condition and effect names a known stat, variable or flag; every variable is declared; value ranges are sane; every file and folder is named after its id (§4).
-- **Needs and UI content:** every need's quick actions and `open` screen exist; every icon fits its slot on the pixel grid; every pet, activity, game and need has English text (§4.8); every sound parses and every sound a reaction names exists (§4.9); every character of every string exists in the pixel font.
+- **Needs and UI content:** every need's quick actions and `open` screen exist; every icon fits its slot on the pixel grid; every pet, activity, game and need has English text (§4.8); every sound parses and every sound a reaction names exists (§4.9); every character of every string exists in the pixel font; every name in `names.json` is three letters A–Z with no duplicates (§4.8); `chance` appears only where the simulation evaluates it (§5).
 - **Evolution graph:** every pet is reachable from its ruleset's `start`, and every non-final pet has a fallback row (no dead ends). Unreachable rows, hidden behind an unconditional row, are flagged.
 - **Screens, sprites and scenes:** everything a ruleset reaches is drawn for the ruleset's screen, and every sprite uses only palette numbers that screen has (§4.7); sizes fit the screen and frame dimensions are consistent per pose; every scene track names one existing pose, prop or effect and stays inside the scene's length; a pose a scene needs but a pet lacks is a warning (it falls back to `idle`).
 - **Golden LCD frames:** every pet × pose, every pet × scene (a few sampled times each), the home view in each state, and every game's first frames are rendered to text snapshots. A diff appears in review when art or rendering changes.
 - **Games:** every game declares `tap` among its inputs; random-input fuzzing (taps anywhere on the canvas, plus rotary if declared) with fixed seeds must always finish and return a `GameResult`. Rewards are applied to a sample pet and validated.
-- **Gestures and the player record:** every activity with a `gesture` also has a menu entry (§8.1); replaying a series of lives gives the expected player record (§7.4).
+- **Gestures and the player record:** every activity with a `gesture` also has a menu entry (§8.1); for each home layout and watch size, the pet and the poop are drawn outside the system edge zones (§8.1; a Compose test in `:shared`); replaying a series of lives gives the expected player record (§7.4).
 - **Rulesets:** every ruleset is complete (all keys present, every rule and check id in the catalog), and a readable diff against `core:standard` is printed for review; for every ruleset, catch-up stays deterministic and split-invariant (catching up in two parts gives the same state as in one, as in spec 10's V15); merging two devices' logs gives the same pet and record whichever device merges, in whatever order and however many steps (§12).
 - **Catalog hygiene:** a warning for code blocks no content uses, and an error for ids used by content but missing from the catalog.
 - **Scenario tests:** the behaviour we want, written in the scenario DSL. The first ones are adapted from spec 10 §12.1; they change whenever we deliberately change the design.
@@ -1088,7 +1138,7 @@ This revision adds two things that make networked features easier:
 **Kept from revision 2:** four Gradle modules; the pure deterministic engine and catch-up; the single `PetRepository`; one wake-up; DataStore; no DI framework (`AppGraph`); the generic LCD game screen; the networking seams; no networking code yet.
 
 **Costs and risks this revision accepts:**
-- **A small data language to maintain.** It is kept closed (about eight conditions, five effects), with Kotlin as the escape hatch. Watch for pressure to add loops or arithmetic: that pressure means "write a code block".
+- **A small data language to maintain.** It is kept closed (nine conditions, five effects), with Kotlin as the escape hatch. Watch for pressure to add loops or arithmetic: that pressure means "write a code block".
 - **Compile-time checking of content is replaced by the validator.** It must give precise errors and run in the build and at debug start-up; it is part of step 1, not an afterthought.
 - **Runtime content loading.** The JSON is a few tens of KB, parsed once per process and cached. Its cost on the watch's cold start should be measured with the Macrobenchmark setup in 22 §5.
 - **Creative freedom needs its own definition of "correct".** With no original to match, the scenario tests and the balance report are what say the game behaves as intended. Keep them current, and treat a change to them as a design decision.
