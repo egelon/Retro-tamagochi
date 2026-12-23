@@ -9,8 +9,10 @@ import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.egelon.digitalpet.core.content.Haptic
 import com.egelon.digitalpet.core.content.NeedDef
 import com.egelon.digitalpet.core.model.PetState
+import com.egelon.digitalpet.shared.reaction.vibrationPattern
 import com.egelon.digitalpet.shared.ui.retro.PixelBitmaps
 
 class CallNotifier(private val graph: AppGraph) {
@@ -21,30 +23,38 @@ class CallNotifier(private val graph: AppGraph) {
     private var posted: String? = null
 
     val isAllowed: Boolean
+        get() = hasPermission && notifications.areNotificationsEnabled() &&
+            notifications.getNotificationChannelCompat(CHANNEL)?.importance != NotificationManagerCompat.IMPORTANCE_NONE
+
+    private val hasPermission: Boolean
         get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    suspend fun sync(snapshot: PetSnapshot, notifiesHere: Boolean) {
+    suspend fun sync(snapshot: PetSnapshot, notifiesHere: Boolean, isCalling: Boolean = false): Boolean {
         val calls = snapshot.needs.filter { it.second.notify != null }
         val pet = snapshot.pet
         if (pet == null || calls.isEmpty() || !notifiesHere || !isAllowed) {
             posted = null
             notifications.cancel(ID)
-            return
+            return false
         }
         val key = calls.joinToString(prefix = pet.lifeId) { it.first }
-        if (key == posted) return
-        post(pet, calls.map { it.second })
+        if (key == posted && !isCalling) return false
+        val alerts = isCalling && graph.preferences().haptics
+        if (!post(pet, calls.map { it.second }, alerts)) return false
         posted = key
+        return alerts
     }
 
-    private suspend fun post(pet: PetState, needs: List<NeedDef>) {
+    private suspend fun post(pet: PetState, needs: List<NeedDef>, alerts: Boolean): Boolean {
         val game = graph.content()
+        notifications.deleteNotificationChannel(SILENT_CHANNEL)
         notifications.createNotificationChannel(
             NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_HIGH)
                 .setName(game.text("ui:notification-channel"))
                 .setSound(null, null)
-                .setVibrationEnabled(false)
+                .setVibrationEnabled(true)
+                .setVibrationPattern(vibrationPattern(Haptic.ATTENTION))
                 .build(),
         )
         val builder = NotificationCompat.Builder(context, CHANNEL)
@@ -54,13 +64,15 @@ class CallNotifier(private val graph: AppGraph) {
             .setContentText(needs.joinToString(" ") { game.text(requireNotNull(it.notify)) })
             .setContentIntent(open(needs.first().open))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setOnlyAlertOnce(true)
+            .setSilent(!alerts)
         needs.flatMap { it.quickActions }.distinct().take(MAX_ACTIONS).forEach { activityId ->
             builder.addAction(0, game.text(activityId), QuickActionReceiver.intent(context, activityId))
         }
-        try {
+        return try {
             notifications.notify(ID, builder.build())
+            true
         } catch (_: SecurityException) {
+            false
         }
     }
 
@@ -73,7 +85,8 @@ class CallNotifier(private val graph: AppGraph) {
 
     companion object {
         const val OPEN = "open"
-        private const val CHANNEL = "calls"
+        private const val CHANNEL = "pet-calls"
+        private const val SILENT_CHANNEL = "calls"
         private const val ID = 1
         private const val MAX_ACTIONS = 3
         private const val LARGE_ICON_PIXEL = 8

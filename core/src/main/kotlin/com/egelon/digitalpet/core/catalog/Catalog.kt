@@ -9,7 +9,7 @@ object Catalog {
         Bedtime, Death, Evolution, Poop, Sickness, Hunger, Happy, Discipline, CallTimeouts,
     )
     val activities: List<CodeActivity> = listOf(DisciplineActivity, LightsActivity)
-    val games: List<MiniGame<*>> = listOf(LeftRight, HigherLower)
+    val games: List<MiniGame<*>> = listOf(LeftRight, HigherLower, PoopJump)
     val conditions: List<CustomCondition> = emptyList()
     val effects: List<CustomEffect> = listOf(ClearCallIfMetersFilled, Recover)
     val screenEffects: List<ScreenEffect> = listOf(Fade, Wipe, Invert, Flash, Shake)

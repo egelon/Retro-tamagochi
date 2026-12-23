@@ -106,8 +106,10 @@ class LifeScenarios {
     @Test
     fun medicine() = scenario("a sick child needs two doses") {
         start(species = "classic:child", at = "09:00") { full().copy(sickCounter = 1) }
+        assertEquals(nowMs + 60_000, TestContent.simulation.nextEventAt(pet, now))
         wait(1.minutes)
         expect { it.sick }
+        assertEquals(listOf("sick"), events.map { it.reason })
         assertNotNull(act("classic:meal").refusal)
         act("classic:medicine")
         expect { it.sick }

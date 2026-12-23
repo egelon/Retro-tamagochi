@@ -38,6 +38,7 @@ data class AppPreferences(
     val homeLayout: HomeLayoutKind = HomeLayoutKind.STRIP,
     val largePixels: Boolean = false,
     val welcomed: Boolean = false,
+    val callsDeclined: Boolean = false,
 )
 
 private class JsonFile<T>(private val serializer: KSerializer<T>, override val defaultValue: T) : Serializer<T> {

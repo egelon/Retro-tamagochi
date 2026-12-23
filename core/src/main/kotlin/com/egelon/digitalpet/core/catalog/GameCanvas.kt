@@ -7,26 +7,31 @@ import com.egelon.digitalpet.core.pixel.Sprite
 
 class GameCanvas(private val screen: ScreenDef, private val pet: Pet, private val sprites: Map<String, List<Sprite>>) {
     val width: Int get() = screen.width
+    val height: Int get() = screen.height
+
+    fun poseSize(pose: String): Pair<Int, Int> = pet.pose(pose).frameAt(0).let { it.width to it.height }
+
+    fun spriteSize(name: String): Pair<Int, Int> = sprites.getValue(name).first().let { it.width to it.height }
 
     fun draw(paint: PixelFrame.() -> Unit): PixelFrame = PixelFrame(screen.width, screen.height).apply(paint)
 
-    fun PixelFrame.pet(pose: String, ticks: Int, center: Int, mirrored: Boolean = false) {
+    fun PixelFrame.pet(pose: String, ticks: Int, center: Int, mirrored: Boolean = false, lift: Int = 0) {
         val sprite = pet.pose(pose).frameAt(ticks * 1000L / MiniGame.TICKS_PER_SECOND)
-        draw(sprite, center - sprite.width / 2, height - sprite.height, mirrored)
+        draw(sprite, center - sprite.width / 2, height - sprite.height - lift, mirrored)
     }
 
     fun PixelFrame.sprite(name: String, frame: Int, left: Int, top: Int, mirrored: Boolean = false) {
         draw(sprites.getValue(name)[frame], left, top, mirrored)
     }
 
-    fun PixelFrame.rounds(outcomes: List<Boolean>, total: Int) {
+    fun PixelFrame.rounds(outcomes: List<Boolean>, total: Int, left: Int = 0) {
         for (index in 0 until total) {
             val shade = when (outcomes.getOrNull(index)) {
                 true -> 3
                 false -> 1
                 null -> continue
             }
-            this[index * 2, 0] = shade
+            this[left + index * 2, 0] = shade
         }
     }
 

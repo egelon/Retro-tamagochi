@@ -77,18 +77,21 @@ class AppGraph(val context: Context, val profile: AppProfile) {
         repository.refresh()
     }
 
+    val canCall: Boolean get() = notifier.isAllowed && alarm.isExact
+
     fun soundOn(preferences: AppPreferences): Boolean = preferences.sound ?: !profile.isWatch
 
     private suspend fun afterChange(snapshot: PetSnapshot, outcome: Outcome?) {
-        val notifiesHere = sync.notifiesHere()
-        outcome?.let { reactions.play(it, silent = it.origin == Origin.BACKGROUND && !notifiesHere) }
-        notifier.sync(snapshot, notifiesHere)
         snapshot.pet?.let { alarm.schedule(clock.systemTimeOf(content().simulation.nextEventAt(it, snapshot.now))) }
+        val notifiesHere = sync.notifiesHere()
+        val buzzed = notifier.sync(snapshot, notifiesHere, isCalling = outcome != null && reactions.isCall(outcome))
+        outcome?.let { reactions.play(it, silent = it.origin == Origin.BACKGROUND && !notifiesHere, buzzed) }
         val shown = snapshot.pet?.let(::pictureOf)
         if (shown != picture) {
             picture = shown
             profile.onPictureChanged(context)
         }
+        sync.announce()
         sync.publish()
     }
 

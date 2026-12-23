@@ -51,7 +51,7 @@ class WearScreensTest {
     @Before
     fun raisePet() = runBlocking {
         graph.clock = NoonClock
-        graph.updatePreferences { it.copy(welcomed = true) }
+        graph.updatePreferences { it.copy(welcomed = true, callsDeclined = true) }
         graph.repository.submit(Action.NewEgg("PIP", UUID.randomUUID().toString()))
         edit(DebugChange.SetSpecies("classic:child"))
         listOf("hunger" to 0, "happy" to 9, "poops" to 2, "asleep" to 0, "lightsOn" to 1).forEach { (name, value) ->
@@ -158,6 +158,19 @@ class WearScreensTest {
     }
 
     @Test
+    fun `poop jump`() {
+        runBlocking { edit(DebugChange.SetValue("hunger", 9)) }
+        show()
+        navigator.open(Route.Choice("games"))
+        settle()
+        shoot("watch5-games")
+        model.play("classic:poop-jump") { navigator.open(Route.Play("classic:poop-jump")) }
+        settleUntil { model.gamePlay != null }
+        settle()
+        shoot("watch5-poop-jump")
+    }
+
+    @Test
     fun `farewell and names`() {
         runBlocking { edit(DebugChange.SetStage(Stage.DEAD)) }
         show()
@@ -169,7 +182,7 @@ class WearScreensTest {
 
     @Test
     fun `welcome`() {
-        runBlocking { graph.updatePreferences { it.copy(welcomed = false) } }
+        runBlocking { graph.updatePreferences { it.copy(welcomed = true, callsDeclined = false) } }
         show()
         shoot("watch5-welcome")
     }

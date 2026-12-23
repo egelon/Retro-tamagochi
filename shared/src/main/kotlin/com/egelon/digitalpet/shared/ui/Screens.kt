@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -179,21 +180,32 @@ fun WelcomeScreen(
     val steps = remember { missingSteps(context) }
     var done by rememberSaveable { mutableIntStateOf(0) }
     val next: () -> Unit = { done++ }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { next() }
+    val activity = LocalActivity.current
     val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { next() }
+    val open: (Intent) -> Unit = { screen ->
+        try {
+            settings.launch(screen)
+        } catch (_: ActivityNotFoundException) {
+            next()
+        }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val canAskAgain = activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) != false
+        if (granted && context.appGraph.notifier.isAllowed || !granted && canAskAgain) next() else open(notificationSettings(context))
+    }
     val step = steps.getOrNull(done)
     if (step == null) {
-        LaunchedEffect(Unit) { model.change { it.copy(welcomed = true) } }
+        LaunchedEffect(Unit) { model.finishWelcome() }
         return
     }
     val allow: () -> Unit = {
         when (step) {
-            WelcomeStep.NOTIFICATIONS -> permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            WelcomeStep.ALARMS -> try {
-                settings.launch(exactAlarmSettings(context))
-            } catch (_: ActivityNotFoundException) {
-                next()
+            WelcomeStep.NOTIFICATIONS -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                open(notificationSettings(context))
             }
+            WelcomeStep.ALARMS -> open(exactAlarmSettings(context))
         }
     }
     val text = when (step) {
@@ -214,9 +226,12 @@ fun WelcomeScreen(
 }
 
 private fun missingSteps(context: Context): List<WelcomeStep> = listOfNotNull(
-    WelcomeStep.NOTIFICATIONS.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !context.appGraph.notifier.isAllowed },
+    WelcomeStep.NOTIFICATIONS.takeIf { !context.appGraph.notifier.isAllowed },
     WelcomeStep.ALARMS.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !context.appGraph.alarm.isExact },
 )
+
+private fun notificationSettings(context: Context): Intent =
+    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
 
 private fun exactAlarmSettings(context: Context): Intent =
     Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri())

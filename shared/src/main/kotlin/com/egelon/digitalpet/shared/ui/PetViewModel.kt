@@ -1,10 +1,14 @@
 package com.egelon.digitalpet.shared.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -41,10 +45,11 @@ data class PetUi(
     val preferences: AppPreferences,
     val soundOn: Boolean,
     val notice: SyncNotice?,
+    val canCall: Boolean,
 ) {
     val phase: PetPhase
         get() = when {
-            !preferences.welcomed -> PetPhase.WELCOME
+            !preferences.welcomed || !canCall && !preferences.callsDeclined -> PetPhase.WELCOME
             snapshot.pet == null -> PetPhase.NO_PET
             snapshot.pet?.stage == Stage.DEAD -> PetPhase.DEAD
             snapshot.pet?.isPaused == true -> PetPhase.PAUSED
@@ -61,7 +66,7 @@ class PetViewModel(private val graph: AppGraph) : ViewModel() {
         graph.content, graph.repository.snapshot, graph.preferences, graph.sync.notice,
     ) { game, snapshot, preferences, notice ->
         if (game == null || snapshot == null || preferences == null) return@combine null
-        PetUi(game, snapshot, preferences, graph.soundOn(preferences), notice)
+        PetUi(game, snapshot, preferences, graph.soundOn(preferences), notice, graph.canCall)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val queue = MutableStateFlow<List<Playing>>(emptyList())
@@ -141,6 +146,24 @@ class PetViewModel(private val graph: AppGraph) : ViewModel() {
 
     fun change(edit: (AppPreferences) -> AppPreferences) {
         viewModelScope.launch { graph.updatePreferences(edit) }
+    }
+
+    fun finishWelcome() = change { it.copy(welcomed = true, callsDeclined = !graph.canCall) }
+
+    fun openCallSettings() {
+        val context = graph.context
+        val screens = listOf(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()),
+        )
+        screens.firstOrNull { screen ->
+            try {
+                context.startActivity(screen.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            } catch (_: ActivityNotFoundException) {
+                false
+            }
+        }
     }
 
     fun keepPet(deviceId: String) {

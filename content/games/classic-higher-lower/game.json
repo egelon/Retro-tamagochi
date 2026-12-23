@@ -1,7 +1,7 @@
 {
   "id": "classic:higher-lower",
   "logic": "classic:higher-lower",
-  "menu": { "icon": "numbers", "order": 5 },
+  "menu": { "icon": "numbers", "order": 6 },
   "screen": "classic:lcd",
   "inputs": ["tap"],
   "refuseIf": {

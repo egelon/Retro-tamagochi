@@ -58,6 +58,14 @@ class PetMenu(private val model: PetViewModel, private val navigator: Navigator)
             PixelRow(game.text("ui:home-layout"), value = game.text(layout)) {
                 model.change { it.copy(homeLayout = HomeLayoutKind.entries.first { kind -> kind != it.homeLayout }) }
             }.takeIf { model.isWatch },
+            PixelRow(game.text("ui:calls"), value = onOff(ui, ui.canCall)) {
+                if (ui.canCall) {
+                    model.openCallSettings()
+                } else {
+                    navigator.home()
+                    model.change { it.copy(callsDeclined = false) }
+                }
+            },
             PixelRow(game.text("ui:sound"), value = onOff(ui, ui.soundOn)) {
                 model.change { it.copy(sound = !ui.soundOn) }
             },

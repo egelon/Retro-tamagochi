@@ -15,6 +15,7 @@ import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.PutDataRequest
 import com.google.android.gms.wearable.Wearable
+import com.google.android.gms.wearable.WearableStatusCodes
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -50,6 +51,9 @@ class PetSync(private val graph: AppGraph) {
     @Volatile
     private var watchSeen: Pair<Long, Boolean>? = null
 
+    @Volatile
+    private var announced: Boolean? = null
+
     suspend fun notifiesHere(): Boolean {
         if (graph.profile.isWatch) return true
         val now = SystemClock.elapsedRealtime()
@@ -64,6 +68,21 @@ class PetSync(private val graph: AppGraph) {
     suspend fun connectionChanged() {
         watchSeen = null
         graph.repository.refresh(Origin.BACKGROUND)
+    }
+
+    suspend fun announce() {
+        val canNotify = graph.notifier.isAllowed
+        if (!graph.profile.isWatch || announced == canNotify) return
+        val done = withTimeoutOrNull(TIMEOUT_MS) { attempt { announce(canNotify) } }
+        if (done != null) announced = canNotify
+    }
+
+    private suspend fun announce(canNotify: Boolean) = try {
+        if (canNotify) capabilities.addLocalCapability(WATCH_CAPABILITY).await() else capabilities.removeLocalCapability(WATCH_CAPABILITY).await()
+        Unit
+    } catch (error: ApiException) {
+        if (error.statusCode !in ALREADY_ANNOUNCED) throw error
+        Unit
     }
 
     suspend fun publish() {
@@ -140,6 +159,7 @@ class PetSync(private val graph: AppGraph) {
         const val PATH = "/pet"
         const val WATCH_CAPABILITY = "digital_pet_watch"
         private const val PACKET = "packet"
+        private val ALREADY_ANNOUNCED = setOf(WearableStatusCodes.DUPLICATE_CAPABILITY, WearableStatusCodes.UNKNOWN_CAPABILITY)
         private const val TAG = "PetSync"
         private const val TIMEOUT_MS = 3_000L
         private const val REACHABLE_FOR_MS = 5_000L

@@ -47,7 +47,7 @@ class PhoneScreensTest {
     @Before
     fun raisePet() = runBlocking<Unit> {
         graph.clock = NoonClock
-        graph.updatePreferences { it.copy(welcomed = true) }
+        graph.updatePreferences { it.copy(welcomed = true, callsDeclined = true) }
         graph.repository.submit(Action.NewEgg("PIP", UUID.randomUUID().toString()))
         edit(DebugChange.SetSpecies("classic:teen"))
         listOf("hunger" to 0, "happy" to 9, "poops" to 1, "asleep" to 0, "lightsOn" to 1).forEach { (name, value) ->

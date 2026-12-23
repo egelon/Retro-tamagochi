@@ -13,7 +13,7 @@ internal class Buzzer(context: Context) {
 
     fun play(haptic: Haptic) {
         if (!vibrator.hasVibrator()) return
-        val effect = VibrationEffect.createWaveform(PATTERNS.getValue(haptic), NO_REPEAT)
+        val effect = VibrationEffect.createWaveform(vibrationPattern(haptic), NO_REPEAT)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_NOTIFICATION))
         } else {
@@ -24,10 +24,11 @@ internal class Buzzer(context: Context) {
 
     private companion object {
         const val NO_REPEAT = -1
-        val PATTERNS = mapOf(
-            Haptic.ATTENTION to longArrayOf(0, 220, 120, 220, 120, 320),
-            Haptic.CONFIRM to longArrayOf(0, 40),
-            Haptic.REJECT to longArrayOf(0, 40, 80, 40),
-        )
     }
+}
+
+internal fun vibrationPattern(haptic: Haptic): LongArray = when (haptic) {
+    Haptic.ATTENTION -> longArrayOf(0, 220, 120, 220, 120, 320)
+    Haptic.CONFIRM -> longArrayOf(0, 40)
+    Haptic.REJECT -> longArrayOf(0, 40, 80, 40)
 }

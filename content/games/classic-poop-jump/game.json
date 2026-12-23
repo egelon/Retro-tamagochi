@@ -1,0 +1,37 @@
+{
+  "id": "classic:poop-jump",
+  "logic": "classic:poop-jump",
+  "menu": { "icon": "jump", "order": 5 },
+  "screen": "classic:lcd",
+  "inputs": ["tap"],
+  "refuseIf": {
+    "type": "any",
+    "of": [
+      { "type": "flag", "name": "asleep", "is": true },
+      { "type": "flag", "name": "sick", "is": true },
+      { "type": "flag", "name": "misbehaving", "is": true }
+    ]
+  },
+  "params": {
+    "rounds": 5,
+    "winsNeeded": 3,
+    "speed": 24,
+    "speedUp": 3,
+    "leeway": 11,
+    "leewayLoss": 1,
+    "shortestWait": 12,
+    "longestWait": 40
+  },
+  "rewards": [
+    { "type": "add", "name": "weight", "by": -1, "min": 0 },
+    {
+      "type": "if",
+      "cond": { "type": "score", "min": 3 },
+      "then": [
+        { "type": "add", "name": "happy", "by": 4, "max": 15 },
+        { "type": "add", "name": "gamesWon", "by": 1 },
+        { "type": "code", "id": "classic:clearCallIfMetersFilled" }
+      ]
+    }
+  ]
+}

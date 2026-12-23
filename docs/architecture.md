@@ -15,6 +15,8 @@
 > - 2026-12-23: two home layouts, chosen in Settings: the **slide strip** (the default) and **pet first** (§8.3). Home is a single screen; Status and Settings are reached from the strip or the care list (§8.2).
 > - 2026-12-23: first implementation (steps 1–6 of §14). What building it settled is written into the sections it concerns: the foldable phone layouts and the packages of the apps (§3.1), the first content (§4.4), the `GameSetup` and `colorCounts` parts of the code blocks (§6), the small-watch sizes and the edge swipe (§8.3), the dev panel as its own launcher entry (§10), and how two devices pair (§12).
 > - 2026-12-23: after the first play test, sickness and misbehaving come before hunger in `needs.json`, and a sleeping pet asks only for the lights, so the bubble never offers care the pet refuses (§8.3).
+> - 2026-12-23: a third game, **Poop Jump** (§4.3), and falling sick is a call like hunger (§7).
+> - 2026-12-23: calls did not reach the player on the test devices, so nothing may fail silently any more (§7.2, §8.4, §12): the app shows whether calls can arrive and asks again if they can't, exact alarms no longer need a permission from the player, the notification itself vibrates, and the phone notifies when the watch isn't allowed to.
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -301,6 +303,8 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
   ]
 }
 ```
+
+**The first three games** are `classic:left-right`, `classic:higher-lower` and `classic:poop-jump`. In Poop Jump the pet runs in place while poops slide towards it, each faster than the last, and a tap makes it jump; clearing three of five wins. The jump lasts as long as that pet needs to clear that poop plus some `leeway`, both tuned in `params`, so a large adult has the same chance as a baby. A short rest after landing keeps constant tapping from winning.
 
 Rewards are effects, so changing what a game gives costs no code, and a new game can feed any variable, for example to unlock an evolution.
 
@@ -640,7 +644,7 @@ object Catalog {
     val schedulerChecks = listOf(Bedtime, Death, Evolution, Poop, Sickness, Hunger, Happy,
                                  Discipline, CallTimeouts)
     val activities = listOf(DisciplineActivity, LightsActivity)     // the ones data can't express
-    val games = listOf(LeftRight, HigherLower)
+    val games = listOf(LeftRight, HigherLower, PoopJump)
     val conditions = listOf(FullMoon)
     val effects = listOf(ClearCallIfMetersFilled)
     val screenEffects = listOf(Fade, Wipe, Invert, Flash, Shake)  // used by scenes (§4.6)
@@ -728,9 +732,10 @@ data class SaveFile(                // one pet at a time, saved together with th
 
 The runtime is as in revision 2:
 - `PetRepository.refresh()` / `submit(Action)` is the only way to read or change the pet, with DataStore `updateData` serialising writers. **There is one pet at a time.** It is stored with the player record in one `SaveFile`, so both change in the same write.
-- Every entry point (Activity, Tile, Complication, alarm, boot, notification quick action, dev panel, and the merge of the other device's actions) catches up, saves and schedules **one** wake-up from `nextEventAt`: an exact alarm when `SCHEDULE_EXACT_ALARM` is granted, else `setAndAllowWhileIdle` (23 §5.3, §7.3).
+- Every entry point (Activity, Tile, Complication, alarm, boot, notification quick action, dev panel, and the merge of the other device's actions) catches up, saves and schedules **one** wake-up from `nextEventAt`: an exact alarm when exact alarms are allowed (§8.4), else `setAndAllowWhileIdle` (23 §5.3, §7.3). The wake-up is scheduled before anything is shown, so a failed reaction never breaks the chain.
 - Nothing runs in the background (23 §7).
 - The engine's `PetEvent`s go to the **reaction player**, which looks them up in `reactions.json`. The first set of events is `Hatched`, `Called`, `Slept`, `Pooped`, `Evolved`, `LaidEgg`, `Died` and `Refused`. An activity's own scene comes from the activity file, not from an event. `reactions.json` and the player record key on these names, so a new event needs an architecture update.
+- **Falling sick is a `Called` event** (reason `sick`), like hunger, boredom and misbehaving. The original toy stays silent when its pet falls sick; here an untreated pet dies after about six waking hours, so it calls, wakes the device and notifies at once.
 - After every change, `CallNotifier.sync(state)` posts, updates or cancels the call notification, with quick-care buttons taken from `needs.json` (§8.4).
 
 ### 7.1 Time comes from the system clock
@@ -963,8 +968,10 @@ sequenceDiagram
 - **Acting on an old notification is safe.** `submit` catches up first, so if the pet was already fed, the action is refused exactly as it would be in the app. The notification then updates to show the current state.
 - **Games are not quick actions.** A need whose answer is a game uses `open`: tapping the notification opens the app on that screen.
 - **Retro look, within limits.** Wear OS draws notifications with system UI. We supply a pixel-art large icon (the pet's current LCD frame rendered to a bitmap) and a pixel-style small icon; the text uses the system font.
-- **Permissions.** `POST_NOTIFICATIONS` (Wear OS 4 / API 33 and later) and the exact-alarm permission are requested on a retro onboarding screen at first launch, explaining why. Without them the pet still works; reminders just come later or not at all.
-- **One device notifies.** While a watch with the app is connected, only the watch posts call notifications. The phone posts them only when it can't reach a watch (§12).
+- **The notification buzzes, not the app.** The `pet-calls` channel vibrates with the `attention` pattern, so the system treats a call like any other alert and can light the screen for it. It alerts only when an event with the `attention` haptic happens (§4.5); every other update is posted silently. The reaction player then leaves out its own buzz, so a call is felt once. With haptics off in Settings, calls are posted silently. A call the player swiped away stays away until the pet calls again.
+- **Permissions.** `POST_NOTIFICATIONS` (Wear OS 4 / API 33 and later) is requested on a retro onboarding screen at first launch, explaining why. Exact alarms use `USE_EXACT_ALARM`, which is granted at install on API 33 and later; Android 12 uses `SCHEDULE_EXACT_ALARM`. Google Play allows `USE_EXACT_ALARM` only for alarm and calendar apps, so publishing there would mean going back to asking for it; the app is sideloaded (§3.1).
+- **Blocked calls are visible.** The Settings row **Pet calls** shows whether calls can arrive. If they can't, the onboarding screen appears again, once, unless the player chooses to skip it; tapping the row brings it back. If Android no longer shows its permission dialog, the app opens the system's notification settings instead.
+- **One device notifies.** While a watch that may notify is connected, only the watch posts call notifications. The phone posts them when it can't reach such a watch (§12).
 - **Tile and complication** show the pet as glances and open the app on tap. If tile quick actions are wanted later, they can reuse `QuickActionReceiver`.
 
 ### 8.5 A retro UI kit instead of Material
@@ -1097,14 +1104,14 @@ data class LoggedAction(val action: Action, val now: Now, val deviceId: String)
 
 - **Each device keeps a shared starting point and a log.** With a second device paired, the save holds the base both devices agreed on and every action since then, each stamped with its `Now` and the device it came from. The device's current pet is the base with the log replayed up to now; it is kept up to date as actions happen, so nothing is replayed on every tap.
 - **On reconnect, they swap logs.** `PetSync` sends each device the actions it hasn't seen. `PetRepository` merges them, which makes it an entry point like any other: it catches up, saves, syncs the notification and reschedules. The merge is a pure function in `:core` (`engine/Merge.kt`). It puts all actions in one order (by time, then by UUID) and replays them from the base with `PetSimulation`. The simulation is deterministic, so both devices reach exactly the same pet and the same player record, with no winner.
-- **Pairing.** `PetSync` publishes one `SyncPacket` per device: device id, app version, content hash, save and the shared `Pairing`. The rules are a pure function in `:core` (`engine/Pairing.kt`). If only one device has a pet, that device starts the pairing and the other takes a copy. If both have one, the phone asks which to keep, because it has the bigger screen. The watch app announces the `digital_pet_watch` capability, which is how the phone knows whether a watch that notifies is in reach.
+- **Pairing.** `PetSync` publishes one `SyncPacket` per device: device id, app version, content hash, save and the shared `Pairing`. The rules are a pure function in `:core` (`engine/Pairing.kt`). If only one device has a pet, that device starts the pairing and the other takes a copy. If both have one, the phone asks which to keep, because it has the bigger screen. The watch app announces the `digital_pet_watch` capability while it is allowed to post notifications and withdraws it otherwise, which is how the phone knows whether a watch that notifies is in reach.
 - **The base moves forward** once both devices have seen an action, and the log drops it. The log stays short while the devices meet regularly.
 - **Conflicts are settled by replay.** If both devices did the same thing while apart (both fed the pet), the later action is refused in the merged replay, exactly as if it had been tapped twice on one device. The pet simply updates to the merged state; there is no conflict dialog.
 - **Games** played on either device keep their result. `FinishGame` carries the score, so the merge applies the rewards as played.
 - **One device alone** has no partner and keeps no log (`sync` is null). It runs exactly as before.
 - **Two different pets on first pairing.** If the watch and the phone each have a pet when they first connect, the player is asked which one to keep. The other one's life ends in the player record, marked as released.
 - **Apart for a long time.** If the devices haven't met for 30 days, a log can no longer be merged. On the next connection the copy with the most recent action is kept, and the other device takes a copy of it. This bounds both the log and the cost of a merge.
-- **Notifications.** Each device schedules its own wake-up from its own copy. While a watch with the app is connected, only the watch notifies and buzzes. The phone notifies only when it can't reach a watch, so a phone-only player still gets reminders and a watch wearer gets one buzz, not two.
+- **Notifications.** Each device schedules its own wake-up from its own copy. While a watch that may notify is connected, only the watch notifies and buzzes. The phone notifies when it can't reach such a watch, so a phone-only player still gets reminders and a watch wearer gets one buzz, not two.
 - **Clocks.** Actions are ordered by the clock of the device that made them. A phone and a watch normally agree within seconds, which doesn't change the order of minute-based play.
 - **Same content and code, or no merge.** A replay only matches if both devices run the same content and the same rule code. When they connect, each sends a hash of its content and its app version. If they differ, sync waits and both apps say which one needs updating. This matters while sideloading, because the two apps are installed separately.
 - **Checks.** Merge tests in `:core` require the same result whichever device merges, whatever order the logs arrive in, and whether the logs are merged in one step or several (§11).

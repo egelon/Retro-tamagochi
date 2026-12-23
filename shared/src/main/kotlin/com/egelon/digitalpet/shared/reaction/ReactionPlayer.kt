@@ -26,7 +26,7 @@ class ReactionPlayer(private val graph: AppGraph) {
     private val plays = MutableSharedFlow<SceneBatch>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val scenes: SharedFlow<SceneBatch> = plays.asSharedFlow()
 
-    suspend fun play(outcome: Outcome, silent: Boolean) {
+    suspend fun play(outcome: Outcome, silent: Boolean, buzzed: Boolean) {
         val game = graph.content()
         val events = shownEvents(outcome)
         val scenes = listOfNotNull(actionScene(game, outcome)) + events.mapNotNull { eventScene(game, it) }
@@ -35,11 +35,16 @@ class ReactionPlayer(private val graph: AppGraph) {
         val reactions = events.mapNotNull { game.content.reactions[it.name] }
         val preferences = graph.preferences()
         val haptic = reactions.lastOrNull { it.haptic != null }?.haptic ?: Haptic.CONFIRM.takeIf { cared(outcome) }
-        if (preferences.haptics && haptic != null) buzzer.play(haptic)
+        if (preferences.haptics && haptic != null && !buzzed) buzzer.play(haptic)
         val sound = reactions.lastOrNull { it.sound != null }?.sound
         if (graph.soundOn(preferences) && sound != null) {
             graph.scope.launch { speaker.play(game.content.sounds.getValue(sound)) }
         }
+    }
+
+    suspend fun isCall(outcome: Outcome): Boolean {
+        val reactions = graph.content().content.reactions
+        return outcome.step.events.any { reactions[it.name]?.haptic == Haptic.ATTENTION }
     }
 
     suspend fun play(sceneId: String, species: String) {
