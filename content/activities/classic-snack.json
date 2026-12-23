@@ -1,0 +1,17 @@
+{
+  "id": "classic:snack",
+  "menu": { "icon": "snack", "group": "food", "order": 1 },
+  "refuseIf": { "type": "flag", "name": "asleep", "is": true },
+  "scene": "classic:feed-snack",
+  "effects": [
+    { "type": "set", "name": "lastFedSnack", "value": 1 },
+    { "type": "add", "name": "happy", "by": 4, "max": 15 },
+    { "type": "add", "name": "weight", "by": 2 },
+    {
+      "type": "if",
+      "cond": { "type": "flag", "name": "sick", "is": false },
+      "then": [{"type": "add", "name": "sickCounter", "by": -1, "min": 0}]
+    },
+    { "type": "code", "id": "classic:clearCallIfMetersFilled" }
+  ]
+}

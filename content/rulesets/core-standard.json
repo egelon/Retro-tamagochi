@@ -1,0 +1,64 @@
+{
+  "id": "core:standard",
+  "minuteRules": [
+    "core:egg",
+    "core:dead",
+    "classic:strokeCooldown",
+    "core:sleepFreeze",
+    "core:napTimer",
+    "core:needTimers",
+    "core:callWindows",
+    "core:poopTimer",
+    "core:neglect",
+    "core:sickCounter",
+    "core:evolutionTimer"
+  ],
+  "schedulerChecks": [
+    "core:bedtime",
+    "core:death",
+    "core:evolution",
+    "core:poop",
+    "core:sickness",
+    "core:hunger",
+    "core:happy",
+    "core:discipline",
+    "core:callTimeouts"
+  ],
+  "globals": {
+    "careCallWindow": 14,
+    "babyCallWindow": 2,
+    "disciplineCallWindow": 14,
+    "lightsWindow": 64,
+    "maxPoops": 8,
+    "poopInterval": 180,
+    "babyPoopInterval": 25,
+    "firstPoop": 15,
+    "firstHunger": 0,
+    "firstHappy": 2,
+    "startHunger": 1,
+    "startHappy": 1,
+    "napAfter": 40,
+    "napLength": 5,
+    "neglectLimit": 720,
+    "untreatedSicknessLimit": 352,
+    "sicknessLimit": 3,
+    "oldAgeMistakeLimit": 5,
+    "oldAgeShrinkDivisor": 4,
+    "disciplineStep": 4
+  },
+  "vars": {
+    "gamesWon": { "default": 0, "max": 9999, "resetOn": "never" },
+    "strokeCooldown": { "default": 0, "max": 120, "resetOn": "evolve" }
+  },
+  "start": "classic:egg",
+  "screen": "classic:lcd",
+  "fallbacks": {
+    "EGG": "classic:egg",
+    "BABY": "classic:baby",
+    "CHILD": "classic:child",
+    "TEEN": "classic:teen",
+    "ADULT": "classic:adult"
+  },
+  "activities": "all",
+  "games": "all"
+}

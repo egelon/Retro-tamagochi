@@ -1,0 +1,48 @@
+{
+  "id": "classic:child",
+  "replaces": [],
+  "stage": "CHILD",
+  "screen": "classic:lcd",
+  "params": {
+    "wakeHour": 9,
+    "sleepHour": 20,
+    "hungerInterval": 50,
+    "happyInterval": 60,
+    "sicknessTime": 990,
+    "medicineDoses": 2,
+    "minWeight": 10,
+    "maxWeight": 99,
+    "evolutionTime": 1380,
+    "disciplineCountdown": 6,
+    "initialDiscipline": 0,
+    "gameThreshold": 8,
+    "gameDelayWin": 1,
+    "gameDelayLoss": 1,
+    "bitesPerMeal": 4
+  },
+  "poses": {
+    "idle": { "frames": ["idle.sprite#0", "idle.sprite#1"], "frameMs": 700 },
+    "walk": { "frames": ["walk.sprite#0", "walk.sprite#1"], "frameMs": 350 },
+    "eat": { "frames": ["eat.sprite#0", "eat.sprite#1"], "frameMs": 330 },
+    "happy": { "frames": ["happy.sprite#0", "happy.sprite#1"], "frameMs": 400 },
+    "refuse": { "frames": ["refuse.sprite#0", "refuse.sprite#1"], "frameMs": 300 },
+    "sleep": { "frames": ["sleep.sprite#0", "sleep.sprite#1"], "frameMs": 1000 },
+    "sick": { "frames": ["sick.sprite#0", "sick.sprite#1"], "frameMs": 600 },
+    "sad": { "frames": ["sad.sprite#0", "sad.sprite#1"], "frameMs": 900 }
+  },
+  "evolvesTo": [
+    {
+      "to": "classic:teen-rascal",
+      "when": {
+        "type": "all",
+        "of": [
+          { "type": "stat", "name": "careMistakes", "min": 3 },
+          { "type": "stat", "name": "disciplineMistakes", "min": 3 }
+        ]
+      }
+    },
+    { "to": "classic:teen-grumbler", "when": { "type": "stat", "name": "careMistakes", "min": 3 } },
+    { "to": "classic:teen-dreamer", "when": { "type": "stat", "name": "disciplineMistakes", "min": 3 } },
+    { "to": "classic:teen" }
+  ]
+}

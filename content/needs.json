@@ -1,0 +1,43 @@
+{
+  "hungry": {
+    "when": { "type": "stat", "name": "hunger", "max": 0 },
+    "icon": "food",
+    "quickActions": ["classic:meal", "classic:snack"],
+    "notify": "need:hungry"
+  },
+  "sick": {
+    "when": { "type": "flag", "name": "sick", "is": true },
+    "icon": "medicine",
+    "quickActions": ["classic:medicine"],
+    "notify": "need:sick"
+  },
+  "misbehaving": {
+    "when": { "type": "flag", "name": "misbehaving", "is": true },
+    "icon": "discipline",
+    "quickActions": ["classic:discipline"],
+    "notify": "need:misbehaving"
+  },
+  "lights": {
+    "when": {
+      "type": "all",
+      "of": [
+        { "type": "flag", "name": "asleep", "is": true },
+        { "type": "flag", "name": "lightsOn", "is": true }
+      ]
+    },
+    "icon": "light",
+    "quickActions": ["classic:lights-off"],
+    "notify": "need:lights"
+  },
+  "dirty": {
+    "when": { "type": "stat", "name": "poops", "min": 1 },
+    "icon": "flush",
+    "quickActions": ["classic:flush"]
+  },
+  "bored": {
+    "when": { "type": "stat", "name": "happy", "max": 0 },
+    "icon": "game",
+    "open": "games",
+    "notify": "need:bored"
+  }
+}

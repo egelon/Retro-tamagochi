@@ -1,0 +1,101 @@
+package com.egelon.digitalpet.core.contract
+
+import com.egelon.digitalpet.core.TestContent
+import com.egelon.digitalpet.core.catalog.GameInput
+import com.egelon.digitalpet.core.model.Action
+import com.egelon.digitalpet.core.model.Now
+import com.egelon.digitalpet.core.model.PetState
+import com.egelon.digitalpet.core.model.Stage
+import com.egelon.digitalpet.core.pixel.HomeView
+import com.egelon.digitalpet.core.pixel.PixelFrame
+import com.egelon.digitalpet.core.pixel.SceneRenderer
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class GoldenFrames {
+    private val content = TestContent.content
+    private val folder = File(System.getProperty("golden.dir"))
+    private val update = System.getProperty("golden.update").toBoolean()
+
+    private val sample: PetState = TestContent.simulation.start(Action.NewEgg("PIP", "golden"), Now(0, 0)).state
+
+    private fun state(species: String): PetState {
+        val pet = content.pet(species)
+        return sample.copy(species = species, stage = pet.def.stage, params = pet.def.params, hunger = 15, happy = 15)
+    }
+
+    @Test
+    fun poses() = content.pets.values.forEach { pet ->
+        val colors = content.screens.getValue(pet.def.screen).colors
+        golden(
+            "poses/${pet.id.replace(':', '-')}",
+            pet.poses.flatMap { (name, pose) ->
+                pose.frames.mapIndexed { index, sprite ->
+                    "$name $index" to PixelFrame(sprite.width, sprite.height).apply { draw(sprite, 0, 0) }.toText(colors)
+                }
+            },
+        )
+    }
+
+    @Test
+    fun scenes() = content.pets.values.filter { it.def.stage != Stage.EGG }.forEach { pet ->
+        val renderer = SceneRenderer(content)
+        golden(
+            "scenes/${pet.id.replace(':', '-')}",
+            content.scenes.values.flatMap { scene ->
+                val colors = content.screens.getValue(scene.screen).colors
+                listOf(1, 3, 5).map { sixth ->
+                    val time = scene.lengthMs * sixth / 6
+                    "${scene.id} $time" to renderer.frame(scene, pet.id, pet.id, time).toText(colors)
+                }
+            },
+        )
+    }
+
+    @Test
+    fun home() {
+        val view = HomeView(content)
+        val child = state("classic:child")
+        val states = mapOf(
+            "egg" to sample,
+            "awake" to child,
+            "three poops" to child.copy(poops = 3),
+            "eight poops" to child.copy(poops = 8),
+            "sick" to child.copy(sick = true),
+            "hungry" to child.copy(hunger = 0),
+            "asleep" to child.copy(asleep = true),
+            "asleep in the dark" to child.copy(asleep = true, lightsOn = false),
+            "awake in the dark" to child.copy(lightsOn = false),
+            "paused" to child.copy(pausedAtEpochMs = 0),
+            "dead" to child.copy(stage = Stage.DEAD),
+        )
+        golden(
+            "home",
+            states.flatMap { (name, state) ->
+                listOf(0L, 5_250L).map { time -> "$name $time" to view.picture(state, time).frame.toText(4) } +
+                    ("$name with bubble" to view.picture(state, 0, withBubble = true).frame.toText(4))
+            } + ("outline" to view.outline(child, 3).toText(4)),
+        )
+    }
+
+    @Test
+    fun games() = content.games.keys.forEach { id ->
+        val session = TestContent.simulation.startGame(id, state("classic:child"))
+        val frames = mutableListOf("start" to session.frame().toText(4))
+        session.input(GameInput.Tap(0, 0))
+        repeat(20) { session.tick() }
+        frames += "after a tap" to session.frame().toText(4)
+        golden("games/${id.replace(':', '-')}", frames)
+    }
+
+    private fun golden(name: String, frames: List<Pair<String, String>>) {
+        val actual = frames.joinToString("\n") { (title, text) -> "[$title]\n$text\n" }
+        val file = folder.resolve("$name.txt")
+        if (update) {
+            file.parentFile.mkdirs()
+            file.writeText(actual)
+        }
+        assertEquals("$name changed; run with -PupdateGolden=true if this is intended", file.readText(), actual)
+    }
+}

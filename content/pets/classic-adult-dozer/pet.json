@@ -1,0 +1,34 @@
+{
+  "id": "classic:adult-dozer",
+  "replaces": [],
+  "stage": "ADULT",
+  "screen": "classic:lcd",
+  "params": {
+    "wakeHour": 9,
+    "sleepHour": 22,
+    "hungerInterval": 60,
+    "happyInterval": 70,
+    "sicknessTime": 1170,
+    "medicineDoses": 2,
+    "minWeight": 20,
+    "maxWeight": 99,
+    "evolutionTime": 1560,
+    "disciplineCountdown": 15,
+    "initialDiscipline": 15,
+    "gameThreshold": 5,
+    "gameDelayWin": 3,
+    "gameDelayLoss": 4,
+    "bitesPerMeal": 2
+  },
+  "poses": {
+    "idle": { "frames": ["idle.sprite#0", "idle.sprite#1"], "frameMs": 700 },
+    "walk": { "frames": ["walk.sprite#0", "walk.sprite#1"], "frameMs": 350 },
+    "eat": { "frames": ["eat.sprite#0", "eat.sprite#1"], "frameMs": 330 },
+    "happy": { "frames": ["happy.sprite#0", "happy.sprite#1"], "frameMs": 400 },
+    "refuse": { "frames": ["refuse.sprite#0", "refuse.sprite#1"], "frameMs": 300 },
+    "sleep": { "frames": ["sleep.sprite#0", "sleep.sprite#1"], "frameMs": 1000 },
+    "sick": { "frames": ["sick.sprite#0", "sick.sprite#1"], "frameMs": 600 },
+    "sad": { "frames": ["sad.sprite#0", "sad.sprite#1"], "frameMs": 900 }
+  },
+  "evolvesTo": []
+}

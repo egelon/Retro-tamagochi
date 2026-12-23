@@ -1,0 +1,6 @@
+{
+  "id": "classic:refuse",
+  "screen": "classic:lcd",
+  "lengthMs": 1800,
+  "tracks": [{"pet": "refuse", "at": [2, 0]}, {"prop": "cross.sprite", "at": [22, 4], "toMs": 1500}]
+}

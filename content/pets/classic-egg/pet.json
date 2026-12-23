@@ -1,0 +1,25 @@
+{
+  "id": "classic:egg",
+  "replaces": [],
+  "stage": "EGG",
+  "screen": "classic:lcd",
+  "params": {
+    "wakeHour": 0,
+    "sleepHour": 24,
+    "hungerInterval": 3,
+    "happyInterval": 4,
+    "sicknessTime": 45,
+    "medicineDoses": 2,
+    "minWeight": 5,
+    "maxWeight": 5,
+    "evolutionTime": 5,
+    "disciplineCountdown": 15,
+    "initialDiscipline": 0,
+    "gameThreshold": 8,
+    "gameDelayWin": 1,
+    "gameDelayLoss": 1,
+    "bitesPerMeal": 4
+  },
+  "poses": { "idle": { "frames": ["idle.sprite#0", "idle.sprite#1"], "frameMs": 700 } },
+  "evolvesTo": [{"to": "classic:baby"}]
+}

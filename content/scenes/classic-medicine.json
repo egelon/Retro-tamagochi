@@ -1,0 +1,18 @@
+{
+  "id": "classic:medicine",
+  "screen": "classic:lcd",
+  "lengthMs": 3600,
+  "tracks": [
+    { "pet": "refuse", "at": [2, 0], "toMs": 2400 },
+    { "prop": "syringe.sprite", "at": [30, 3], "moveTo": [19, 3], "frames": [0], "toMs": 1000 },
+    {
+      "prop": "syringe.sprite",
+      "at": [19, 3],
+      "frames": [0, 1],
+      "frameMs": 700,
+      "fromMs": 1000,
+      "toMs": 2400
+    },
+    { "pet": "happy", "at": [8, 0], "fromMs": 2400 }
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "id": "classic:farewell",
+  "wave": "triangle",
+  "notes": [["E5", 420], ["D5", 420], ["B4", 420], ["-", 160], ["G4", 900]]
+}

@@ -1,0 +1,13 @@
+{
+  "id": "classic:discipline",
+  "menu": { "icon": "discipline", "group": "discipline", "order": 8 },
+  "refuseIf": {
+    "type": "any",
+    "of": [
+      { "type": "flag", "name": "asleep", "is": true },
+      { "type": "flag", "name": "misbehaving", "is": false }
+    ]
+  },
+  "scene": "classic:discipline",
+  "code": "classic:discipline"
+}
