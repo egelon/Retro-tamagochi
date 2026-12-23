@@ -7,7 +7,25 @@ Retro-tamagochi is the repository of **Digital Pet** (`com.egelon.digitalpet`), 
 - **Kotlin** for all code: the watch app, the phone app and the shared core. Do not add Java.
 - **Jetpack Compose** for UI (Compose for Wear OS on the watch), built from the project's own retro UI kit rather than Material visuals.
 - **Gradle Kotlin DSL** (`*.gradle.kts`) with a version catalog for the build.
-- **JSON** (comments and trailing commas allowed) and text `.sprite` files for game content in `content/`. Files and folders are named after their id (`forest:mossling` → `forest-mossling`).
+- **JSON** (the loader accepts comments and trailing commas, but we write no comments, see below) and text `.sprite` files for game content in `content/`. Files and folders are named after their id (`forest:mossling` → `forest-mossling`).
+
+## Project decisions
+
+- **The architecture is the whole specification.** Implement what `docs/architecture.md` describes, based on it and only on it. Do not deviate from it and do not add anything that is not in it.
+- **Two apps, both in Kotlin:** an Android phone app (`:mobile`) and a Wear OS app (`:wear`).
+- **Every debug APK must be built and sent to the chat.** After each change to the apps, run `./gradlew :wear:assembleDebug :mobile:assembleDebug` and send both APK files to the user in the conversation. APKs are never committed.
+- **Do not add comments to the code.** This covers Kotlin, Gradle scripts, XML, JSON content and `.sprite` files. Names and structure carry the meaning; explanations go in `docs/architecture.md`.
+- **The folder structure reflects the architecture.** Create the folders of architecture §3 and §3.1 (`content/`, `core/`, `shared/`, `wear/`, `mobile/` and their packages) and put every piece of code in the folder the architecture gives it.
+- **Subagents may be used** for independent pieces of work.
+
+### Test devices
+
+| Device | App | What it requires |
+|---|---|---|
+| **Samsung Galaxy Z Fold 8** (foldable phone) | `:mobile` | The app must follow the foldable best practices of Google's official developer documentation (developer.android.com, "Large screens and foldables"): never lock the orientation or the aspect ratio, stay resizable and in multi-window, choose the layout from window size classes and not from the device type, react to folding features (hinge, tabletop and book posture) through Jetpack WindowManager, keep content off the hinge, and keep the state when the device folds, unfolds, rotates or resizes |
+| **Samsung Galaxy Watch5, 44 mm** (round, 450×450 px), connected | `:wear` | Everything in architecture §8 at this size. The architecture's reference device, the Watch5 Pro, has the same resolution |
+
+**The app must work in every screen orientation and layout:** cover screen and main screen, folded, half-folded and unfolded, portrait and landscape, split screen and free-form windows.
 
 ## The architecture is mandatory
 
