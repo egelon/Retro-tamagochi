@@ -14,6 +14,7 @@
 > - 2026-12-23: answers to the review: one mode for now, the classic one (§4.4); each screen pixel is a solid square, starting with the classic 32×16 screen and the `classic:grey` look (§4.7); the player picks a three-letter name for each pet from a list (§4.8, §7.4); a `chance` condition (§5); New egg on a living pet releases it (§7.4); sound starts on on the phone (§4.9); drags on the pet stay clear of the system's edge gestures (§8.1); iPhones are out of scope (§3.1); and the defaults the review assumed are confirmed (§7.6). The home screen layout for small watches is still open, with mockups to choose from (§8.3).
 > - 2026-12-23: two home layouts, chosen in Settings: the **slide strip** (the default) and **pet first** (§8.3). Home is a single screen; Status and Settings are reached from the strip or the care list (§8.2).
 > - 2026-12-23: first implementation (steps 1–6 of §14). What building it settled is written into the sections it concerns: the foldable phone layouts and the packages of the apps (§3.1), the first content (§4.4), the `GameSetup` and `colorCounts` parts of the code blocks (§6), the small-watch sizes and the edge swipe (§8.3), the dev panel as its own launcher entry (§10), and how two devices pair (§12).
+> - 2026-12-23: after the first play test, sickness and misbehaving come before hunger in `needs.json`, and a sleeping pet asks only for the lights, so the bubble never offers care the pet refuses (§8.3).
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -915,19 +916,21 @@ Needs are data, written in the shared vocabulary (§5). Rules decide *when* the 
 ```jsonc
 // content/needs.json — listed in priority order; the first active need gets the bubble
 {
-  "hungry": { "when": { "type": "stat", "name": "hunger", "max": 0 },
-              "icon": "food",  "quickActions": ["classic:meal", "classic:snack"], "notify": "need:hungry" },
-  "sick":   { "when": { "type": "flag", "name": "sick" },
-              "icon": "medicine", "quickActions": ["classic:medicine"], "notify": "need:sick" },
   "lights": { "when": { "type": "all", "of": [ { "type": "flag", "name": "asleep" },
                                                { "type": "flag", "name": "lightsOn" } ] },
               "icon": "light", "quickActions": ["classic:lights-off"], "notify": "need:lights" },
-  "dirty":  { "when": { "type": "stat", "name": "poops", "min": 1 },
-              "icon": "flush", "quickActions": ["classic:flush"] },
-  "bored":  { "when": { "type": "stat", "name": "happy", "max": 0 },
-              "icon": "game",  "open": "games", "notify": "need:bored" }
+  // every need below also requires { "type": "flag", "name": "asleep", "is": false }
+  "sick":        { …, "icon": "medicine",   "quickActions": ["classic:medicine"],   "notify": "need:sick" },
+  "misbehaving": { …, "icon": "discipline", "quickActions": ["classic:discipline"], "notify": "need:misbehaving" },
+  "hungry": { "when": { "type": "all", "of": [ { "type": "stat", "name": "hunger", "max": 0 },
+                                               { "type": "flag", "name": "asleep", "is": false } ] },
+              "icon": "food",  "quickActions": ["classic:meal", "classic:snack"], "notify": "need:hungry" },
+  "dirty":  { …, "icon": "flush", "quickActions": ["classic:flush"] },
+  "bored":  { …, "icon": "game",  "open": "games", "notify": "need:bored" }
 }
 ```
+
+**The bubble always offers something the pet will accept (decision 2026-12-23).** A sick or misbehaving pet refuses meals and games, so those two needs come before hunger; otherwise a starving, sick pet shows only "hungry" and refuses its food without a reason the player can see. A sleeping pet refuses everything but the lights, so it asks for nothing else; its other needs appear when it wakes. A contract test (`NeedContract`) checks this for every pet in every combination of needs.
 
 `quickActions` name activities; `open` names a screen for needs that can't be met in one tap (a game). A need without `notify` shows the bubble but never notifies; `notify` names the notification text in `content/strings/` (§4.8).
 

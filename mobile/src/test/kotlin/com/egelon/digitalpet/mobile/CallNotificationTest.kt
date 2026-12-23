@@ -2,6 +2,7 @@ package com.egelon.digitalpet.mobile
 
 import android.Manifest
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import androidx.test.core.app.ApplicationProvider
@@ -25,6 +26,7 @@ class CallNotificationTest {
     private val posted get() = app.getSystemService(NotificationManager::class.java).activeNotifications.map { it.notification }
 
     private fun need(vararg values: Pair<String, Int>) = runBlocking(Dispatchers.Default) {
+        graph.clock = NoonClock
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         graph.repository.submit(Action.NewEgg("PIP", "egg"))
         graph.repository.submit(Action.Debug(DebugChange.SetSpecies("classic:child"), "species"))
@@ -42,6 +44,13 @@ class CallNotificationTest {
         val widget = PendingIntent.getActivity(app, 0, CallNotifier.homeIntent(graph), flags)
         assertEquals("games", shadowOf(posted.single().contentIntent).savedIntent.getStringExtra(CallNotifier.OPEN))
         assertNull(shadowOf(widget).savedIntent.getStringExtra(CallNotifier.OPEN))
+    }
+
+    @Test
+    fun `a sick and hungry pet's notification says so and offers medicine first`() {
+        need("hunger" to 0, "sickCounter" to 0)
+        assertEquals("Medicine", posted.single().actions.first().title.toString())
+        assertEquals("Feeling sick! Hungry!", posted.single().extras.getCharSequence(Notification.EXTRA_TEXT).toString())
     }
 
     @Test

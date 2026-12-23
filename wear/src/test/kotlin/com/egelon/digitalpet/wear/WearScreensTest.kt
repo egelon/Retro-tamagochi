@@ -50,6 +50,7 @@ class WearScreensTest {
 
     @Before
     fun raisePet() = runBlocking {
+        graph.clock = NoonClock
         graph.updatePreferences { it.copy(welcomed = true) }
         graph.repository.submit(Action.NewEgg("PIP", UUID.randomUUID().toString()))
         edit(DebugChange.SetSpecies("classic:child"))
@@ -145,6 +146,15 @@ class WearScreensTest {
     fun `large pixels`() {
         runBlocking { graph.updatePreferences { it.copy(largePixels = true) } }
         tour("large")
+    }
+
+    @Test
+    fun `a sick and hungry pet asks for medicine`() {
+        runBlocking { edit(DebugChange.SetValue("sickCounter", 0)) }
+        show()
+        shoot("watch5-sick")
+        compose.onNodeWithContentDescription("Feeling sick!").performClick()
+        settleUntil { graph.repository.snapshot.value?.pet?.dosesLeft == 1 }
     }
 
     @Test

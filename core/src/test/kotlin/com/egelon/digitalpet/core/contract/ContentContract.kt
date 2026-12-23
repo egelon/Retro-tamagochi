@@ -72,7 +72,7 @@ class ContentContract {
 
     @Test
     fun chanceIsRejectedInNeeds() {
-        val errors = errorsAfter("needs.json") { it.replaceFirst(Regex("\"when\": \\{[^}]*\\}"), "\"when\": { \"type\": \"chance\", \"percent\": 5 }") }
+        val errors = errorsAfter("needs.json") { it.replaceFirst(Regex("\\{ \"type\": \"flag\"[^}]*\\}"), "{ \"type\": \"chance\", \"percent\": 5 }") }
         assertTrue(errors.toString(), errors.any { "chance" in it })
     }
 

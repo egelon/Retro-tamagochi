@@ -1,22 +1,4 @@
 {
-  "hungry": {
-    "when": { "type": "stat", "name": "hunger", "max": 0 },
-    "icon": "food",
-    "quickActions": ["classic:meal", "classic:snack"],
-    "notify": "need:hungry"
-  },
-  "sick": {
-    "when": { "type": "flag", "name": "sick", "is": true },
-    "icon": "medicine",
-    "quickActions": ["classic:medicine"],
-    "notify": "need:sick"
-  },
-  "misbehaving": {
-    "when": { "type": "flag", "name": "misbehaving", "is": true },
-    "icon": "discipline",
-    "quickActions": ["classic:discipline"],
-    "notify": "need:misbehaving"
-  },
   "lights": {
     "when": {
       "type": "all",
@@ -29,13 +11,61 @@
     "quickActions": ["classic:lights-off"],
     "notify": "need:lights"
   },
+  "sick": {
+    "when": {
+      "type": "all",
+      "of": [
+        { "type": "flag", "name": "sick", "is": true },
+        { "type": "flag", "name": "asleep", "is": false }
+      ]
+    },
+    "icon": "medicine",
+    "quickActions": ["classic:medicine"],
+    "notify": "need:sick"
+  },
+  "misbehaving": {
+    "when": {
+      "type": "all",
+      "of": [
+        { "type": "flag", "name": "misbehaving", "is": true },
+        { "type": "flag", "name": "asleep", "is": false }
+      ]
+    },
+    "icon": "discipline",
+    "quickActions": ["classic:discipline"],
+    "notify": "need:misbehaving"
+  },
+  "hungry": {
+    "when": {
+      "type": "all",
+      "of": [
+        { "type": "stat", "name": "hunger", "max": 0 },
+        { "type": "flag", "name": "asleep", "is": false }
+      ]
+    },
+    "icon": "food",
+    "quickActions": ["classic:meal", "classic:snack"],
+    "notify": "need:hungry"
+  },
   "dirty": {
-    "when": { "type": "stat", "name": "poops", "min": 1 },
+    "when": {
+      "type": "all",
+      "of": [
+        { "type": "stat", "name": "poops", "min": 1 },
+        { "type": "flag", "name": "asleep", "is": false }
+      ]
+    },
     "icon": "flush",
     "quickActions": ["classic:flush"]
   },
   "bored": {
-    "when": { "type": "stat", "name": "happy", "max": 0 },
+    "when": {
+      "type": "all",
+      "of": [
+        { "type": "stat", "name": "happy", "max": 0 },
+        { "type": "flag", "name": "asleep", "is": false }
+      ]
+    },
     "icon": "game",
     "open": "games",
     "notify": "need:bored"

@@ -46,6 +46,7 @@ class PhoneScreensTest {
 
     @Before
     fun raisePet() = runBlocking<Unit> {
+        graph.clock = NoonClock
         graph.updatePreferences { it.copy(welcomed = true) }
         graph.repository.submit(Action.NewEgg("PIP", UUID.randomUUID().toString()))
         edit(DebugChange.SetSpecies("classic:teen"))
