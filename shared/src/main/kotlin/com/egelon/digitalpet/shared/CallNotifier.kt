@@ -1,0 +1,84 @@
+package com.egelon.digitalpet.shared
+
+import android.Manifest
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationChannelCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.egelon.digitalpet.core.content.NeedDef
+import com.egelon.digitalpet.core.model.PetState
+import com.egelon.digitalpet.shared.ui.retro.PixelBitmaps
+
+class CallNotifier(private val graph: AppGraph) {
+    private val context = graph.context
+    private val notifications = NotificationManagerCompat.from(context)
+
+    @Volatile
+    private var posted: String? = null
+
+    val isAllowed: Boolean
+        get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    suspend fun sync(snapshot: PetSnapshot, notifiesHere: Boolean) {
+        val calls = snapshot.needs.filter { it.second.notify != null }
+        val pet = snapshot.pet
+        if (pet == null || calls.isEmpty() || !notifiesHere || !isAllowed) {
+            posted = null
+            notifications.cancel(ID)
+            return
+        }
+        val key = calls.joinToString(prefix = pet.lifeId) { it.first }
+        if (key == posted) return
+        post(pet, calls.map { it.second })
+        posted = key
+    }
+
+    private suspend fun post(pet: PetState, needs: List<NeedDef>) {
+        val game = graph.content()
+        notifications.createNotificationChannel(
+            NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_HIGH)
+                .setName(game.text("ui:notification-channel"))
+                .setSound(null, null)
+                .setVibrationEnabled(false)
+                .build(),
+        )
+        val builder = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_call)
+            .setLargeIcon(PixelBitmaps.petSquare(game, pet, graph.preferences().look, LARGE_ICON_PIXEL))
+            .setContentTitle(pet.name)
+            .setContentText(needs.joinToString(" ") { game.text(requireNotNull(it.notify)) })
+            .setContentIntent(open(needs.first().open))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setOnlyAlertOnce(true)
+        needs.flatMap { it.quickActions }.distinct().take(MAX_ACTIONS).forEach { activityId ->
+            builder.addAction(0, game.text(activityId), QuickActionReceiver.intent(context, activityId))
+        }
+        try {
+            notifications.notify(ID, builder.build())
+        } catch (_: SecurityException) {
+        }
+    }
+
+    private fun open(screen: String?): PendingIntent = PendingIntent.getActivity(
+        context,
+        0,
+        homeIntent(graph).apply { if (screen != null) putExtra(OPEN, screen) },
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    companion object {
+        const val OPEN = "open"
+        private const val CHANNEL = "calls"
+        private const val ID = 1
+        private const val MAX_ACTIONS = 3
+        private const val LARGE_ICON_PIXEL = 8
+
+        fun homeIntent(graph: AppGraph): Intent = Intent(graph.context, graph.profile.homeActivity)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    }
+}

@@ -19,8 +19,12 @@ class LoadedSave(val save: SaveFile, val events: List<PetEvent>)
 class SaveCodec(private val content: Content, private val migrations: List<Migration> = MIGRATIONS) {
     fun encode(save: SaveFile): String = json.encodeToString(SaveFile.serializer(), save)
 
-    fun decode(text: String): LoadedSave {
-        val tree = migrations.sortedBy { it.fromVersion }.fold(json.parseToJsonElement(text).jsonObject) { tree, migration ->
+    fun encodeToTree(save: SaveFile): JsonObject = json.encodeToJsonElement(SaveFile.serializer(), save).jsonObject
+
+    fun decode(text: String): LoadedSave = decode(json.parseToJsonElement(text).jsonObject)
+
+    fun decode(saved: JsonObject): LoadedSave {
+        val tree = migrations.sortedBy { it.fromVersion }.fold(saved) { tree, migration ->
             if (versionOf(tree) == migration.fromVersion) migration.migrate(tree) else tree
         }
         val save = json.decodeFromJsonElement(SaveFile.serializer(), tree)
