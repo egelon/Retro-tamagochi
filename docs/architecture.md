@@ -12,6 +12,7 @@
 > - 2026-12-23: product decisions: the app is **Digital Pet** (`com.egelon.digitalpet`), runs on any Wear OS watch, is sideloaded for now and has no backup (§3.1); one pet at a time with a player record and family tree (§7.4); a pause buried in Settings (§7.5); retro beeps as data (§4.9). Both the watch and the phone run the pet, alone or together, and their copies merge (§12). Stroking the pet and swiping poop away are optional gestures (§8.1).
 > - 2026-12-23: review fixes: the event list (§7), ruleset fallbacks for missing pets (§4.4, §9), the content and version check before a merge (§12), time-warp and sync (§10), and stale wording throughout.
 > - 2026-12-23: answers to the review: one mode for now, the classic one (§4.4); each screen pixel is a solid square, starting with the classic 32×16 screen and the `classic:grey` look (§4.7); the player picks a three-letter name for each pet from a list (§4.8, §7.4); a `chance` condition (§5); New egg on a living pet releases it (§7.4); sound starts on on the phone (§4.9); drags on the pet stay clear of the system's edge gestures (§8.1); iPhones are out of scope (§3.1); and the defaults the review assumed are confirmed (§7.6). The home screen layout for small watches is still open, with mockups to choose from (§8.3).
+> - 2026-12-23: two home layouts, chosen in Settings: the **slide strip** (the default) and **pet first** (§8.3). Home is a single screen; Status and Settings are reached from the strip or the care list (§8.2).
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -458,11 +459,12 @@ Notification texts in `needs.json` are keys into `content/strings/` (§4.8). A t
   "forest:mossling":    "Mossling",            // every pet, activity and game: keyed by its id
   "classic:snack":      "Snack",
   "need:hungry":        "Hungry!",             // every need: need:<name>, also its notification text
+  "group:food":         "Food",                // every menu group: group:<name>, shown on the home screen (§8.3)
   "ui:new-egg-confirm": "Start a new egg?"     // the app's own labels: ui:<name>
 }
 ```
 
-- **English (`en.json`) is complete.** The validator requires English text for every pet, activity, game and need. Other languages may be partial; a missing key falls back to English. The app uses the device language.
+- **English (`en.json`) is complete.** The validator requires English text for every pet, activity, game, need and menu group. Other languages may be partial; a missing key falls back to English. The app uses the device language.
 - **The app's labels use `ui:` keys.** A test in `:shared` checks that every `ui:` key the code uses exists in `en.json`.
 - **Every character must exist in the pixel font** (§8.5, §11). Notifications are the exception: Wear OS draws them in the system font (§8.4).
 - **English only at launch.** The pixel font leaves room for more characters, so a language with accents or another alphabet is a strings file plus new glyphs.
@@ -809,7 +811,7 @@ The 2026-12-23 review listed what the design had assumed without a decision. The
 
 ## 8. Interaction: direct touch, retro look everywhere
 
-**Mockup:** [`docs/mockups/galaxy-watch5pro.png`](mockups/galaxy-watch5pro.png) shows the home screen, a choice screen, the status page, a game, notification quick care and ambient mode on a Galaxy Watch5 Pro. Its source is [`galaxy-watch5pro.html`](mockups/galaxy-watch5pro.html): open it in a browser. The art is placeholder; the layout follows this section and the 64×64 pixel grid of §8.5. It predates some later decisions (square watches, gestures, pause, screen looks) and will be refreshed.
+**Mockup:** [`docs/mockups/galaxy-watch5pro.png`](mockups/galaxy-watch5pro.png) shows the home screen, a choice screen, the status page, a game, notification quick care and ambient mode on a Galaxy Watch5 Pro. Its source is [`galaxy-watch5pro.html`](mockups/galaxy-watch5pro.html): open it in a browser. The art is placeholder; the layout follows this section and the 64×64 pixel grid of §8.5. It predates some later decisions (square watches, gestures, pause, screen looks, the two home layouts) and will be refreshed; [`small-screens.html`](mockups/small-screens.html) shows the chosen home layouts.
 
 **Decisions (2026-12-16):**
 - **Direct touch only.** There are no emulated A/B/C buttons and no selection cursor: you tap what you want.
@@ -823,8 +825,8 @@ The 2026-12-23 review listed what the design had assumed without a decision. The
 | Input | Job | Required? |
 |---|---|---|
 | **Tap** | Everything: care, choices, games, dialogs | **Yes — the only required input** |
-| **Vertical swipe** | Move between home, status pages and settings; scroll lists | Yes (with rotary as an alternative) |
-| **Rotary** (Watch5 Pro touch bezel; crowns and physical bezels on other watches) | Same as vertical swipe; games may also use it | No: the touch bezel can be switched off (24 §1) |
+| **Vertical swipe** | Turn the home strip (a drag on the strip, §8.3); scroll lists and status pages | Yes (with rotary as an alternative). On the home strip, tapping is enough too |
+| **Rotary** (Watch5 Pro touch bezel; crowns and physical bezels on other watches) | Same as vertical swipe, including turning the home strip from anywhere on the home screen; games may also use it | No: the touch bezel can be switched off (24 §1) |
 | **Back** (left-edge swipe, Back key) | Close the current screen; at home, leave the app. Handled with `BackHandler` / Navigation 3, never with key events (24 §4) | Yes (system) |
 | **Notification action buttons** | Quick care (§8.4) | No |
 | **Gestures on the pet** (home screen only) | **Stroke:** rub back and forth over the pet. **Swipe poop away:** drag across a poop, in any direction. Each runs an activity that also has a tap path. | No: optional extras |
@@ -841,19 +843,20 @@ How the gestures stay out of the way of the system:
 
 ```mermaid
 flowchart TB
-    subgraph PAGER["Vertical pager — swipe or rotary"]
-        direction TB
-        HOME["Home<br/>pet LCD · activity ring · need bubble · pixel clock"]
-        STATUS["Status pages<br/>hearts · weight · age · discipline"]
-        SETTINGS["Settings<br/>sound · haptics · screen look · large pixels · new egg<br/>More → Pause pet"]
-        HOME --- STATUS --- SETTINGS
-    end
-    HOME -- "tap icon, group has one activity" --> DONE["Action applied in place<br/>scene + haptic"]
-    HOME -- "tap icon, group has several" --> CHOICE["Choice screen<br/>one big pixel button per activity"]
+    HOME["Home<br/>pet LCD · need bubble · pixel clock<br/>slide strip (default) or Care button"]
+    HOME -- "pet first: tap Care" --> CARE["Care list<br/>one row per group · Status · Settings"]
+    STATUS["Status pages<br/>hearts · weight · age · discipline"]
+    SETTINGS["Settings<br/>home layout · sound · haptics · screen look · large pixels · new egg<br/>More → Pause pet"]
+    HOME -- "strip: tap Status" --> STATUS
+    HOME -- "strip: tap Settings" --> SETTINGS
+    CARE -- "tap Status / Settings" --> STATUS & SETTINGS
+    HOME -- "strip: tap the middle item, group has one activity" --> DONE["Action applied in place<br/>scene + haptic"]
+    HOME -- "strip: tap the middle item, group has several" --> CHOICE["Choice screen<br/>one big pixel button per activity"]
+    CARE -- "tap a row" --> DONE & CHOICE
     CHOICE -- "tap" --> DONE
     HOME -- "tap need bubble" --> DONE
     HOME -- "tap pet" --> PEEK["Status overlay, 2 s"]
-    HOME -- "tap game icon" --> GAME["Game<br/>(game list first if several)"]
+    HOME -- "Play" --> GAME["Game<br/>(game list first if several)"]
     GAME --> RESULT["Result screen"] --> HOME
     SETTINGS -- "new egg" --> CONFIRM["Pixel confirm dialog"]
     HOME -- "the pet has died" --> DEATH["Death screen<br/>New egg: the laid egg, if any (§7.4)"]
@@ -863,17 +866,20 @@ flowchart TB
     TILE["Tile · complication"] -- "tap" --> HOME
 ```
 
-Back from any screen returns towards home; back on home leaves the app.
+Back from any screen returns towards home; back on home leaves the app. **Home is a single screen, not a pager** (decision 2026-12-23): on the slide strip, vertical drags and rotary belong to the strip, so Status and Settings are items of the strip, and in the pet-first layout they are the last rows of the care list.
 
 ### 8.3 The home screen
 
-- **Layout.** The pet's LCD sits in the centre of the screen. On a round watch, up to eight activity icons sit on a ring around it, on the top and bottom arcs; on a square watch they sit in a row above and a row below it. The ring is **generated from content**: one icon per `menu.group` (§4.2), in `order`. If content defines more groups than fit, the last slot becomes "more" and opens a list.
-- **The layout for small watches is still open (2026-12-23).** With 48 dp tap targets, the ring of eight doesn't fit a small round or a square watch. [`docs/mockups/small-screens.html`](mockups/small-screens.html) compares five layouts on a small round watch, the Galaxy Watch5 Pro and a square watch, with tap-target sizes from 32 to 48 dp: A a ring of eight, B a ring of six plus "more", C four big buttons, D the pet first with one Care button, and E a strip of icons on the right edge that slides up and down (like a watch face's colour picker). The kit may use different layouts on different sizes. The choice is recorded here once made.
-- **One tap acts.** If a group has one activity (Clean, Medicine), tapping its icon applies it at once. If it has several (Food → Meal or Snack), the tap opens a choice screen with one large pixel button per activity. Adding a third food therefore needs no UI change.
+**Decision (2026-12-23): two layouts, chosen in Settings → Home layout.** The slide strip is the default and pet first is the alternative. Both work on every watch size, round and square, with 48 dp tap targets. The choice is an app preference on the watch, not pet state. [`docs/mockups/small-screens.html`](mockups/small-screens.html) shows both (layouts E and D) on a small round watch, the Galaxy Watch5 Pro and a square watch, next to the three ring layouts that were turned down because they don't fit small watches.
+
+- **The slide strip (default).** Care items sit on a strip along the right edge: an arc on a round watch, a column on a square one. The item in the middle is selected and drawn highlighted, and its name shows under the pet. Rotary (anywhere on the home screen) or a vertical drag on the strip turns it; tapping the middle item uses it; tapping any other item turns it to the middle, so tapping alone reaches every item. The strip wraps around, and how many items are in view depends on the watch's size. When the pet has a need, the strip turns to that need's group by itself. The pet's screen sits to the left of the strip, as large as fits (§8.1 says where it may reach).
+- **Pet first.** The pet's screen sits higher and takes the room the strip would use. Below it, one **Care** button opens the care list: one large row per group, then Status and Settings, scrolled with a swipe or rotary. The need bubble still gives one-tap care for whatever the pet is asking for.
+- **Both are generated from content:** one item per `menu.group` (§4.2), in `order`, followed by the kit's own Status and Settings items. A group's name comes from `content/strings/` under `group:<name>` (§4.8). Adding a group needs no layout change, since both layouts scroll.
+- **One tap acts.** If a group has one activity (Clean, Medicine), using its item applies it at once. If it has several (Food → Meal or Snack), the tap opens a choice screen with one large pixel button per activity. Adding a third food therefore needs no UI change.
 - **Feedback comes from `reactions.json`.** Success plays the activity's scene with a `Confirm` haptic. A refusal plays the `Refused` scene with a `Reject` haptic. Sound is optional: off by default on the watch (its speaker is for alerts; 24 R2) and on by default on the phone (§4.9).
 - **Need bubble.** When the pet has an unmet need (`needs.json`, below), a pixel speech bubble with that need's icon appears next to it. Tapping the bubble runs the need's first quick action, or opens the choice screen if it lists several. Most care becomes a single tap on the thing the pet is asking for.
 - **Tap the pet** to show a status overlay (hearts, age) for two seconds, with a short reaction scene (§4.6).
-- **No accidental care.** In ambient mode the first tap only wakes the screen, and nothing is tappable while dimmed. Destructive actions (new egg) always ask for confirmation. There are no hidden long-press actions.
+- **No accidental care.** Turning the strip never acts, only tapping the middle item does. In ambient mode the first tap only wakes the screen, and nothing is tappable while dimmed. Destructive actions (new egg) always ask for confirmation. There are no hidden long-press actions.
 
 Needs are data, written in the shared vocabulary (§5). Rules decide *when* the pet calls; `needs.json` decides *what the player sees and can do about it*:
 
@@ -936,8 +942,9 @@ Every screen is built from a small set of retro components in `:shared` (`ui/ret
 - `PixelText`: text drawn with a bitmap font.
 - `PixelIcon`, `PixelButton`, `PixelBubble`, `PixelHearts`, `PixelClock` (replaces `TimeText`), `PixelDialog`.
 - `LcdView`: the pet's screen, drawn from its screen file (§4.7).
+- `PixelStrip` and `PixelList`: the home slide strip and the care list (§8.3).
 
-Material components are not used for visuals. On the watch, Wear Compose still provides navigation, the vertical pager, rotary scrolling and swipe-to-dismiss underneath; those containers live in `:wear`, and the kit itself uses only plain Compose (§3.1).
+Material components are not used for visuals. On the watch, Wear Compose still provides navigation, the status pages' vertical pager, rotary input and swipe-to-dismiss underneath; those containers live in `:wear`, and the kit itself uses only plain Compose (§3.1).
 
 - **One pixel grid for everything.** The theme sets `gridSize`, the target number of logical pixels across the screen. The kit adjusts it for each watch so that a logical pixel is a whole number of device pixels and an icon's touch target is at least 48 dp; watches of every size therefore get sharp pixels and targets big enough to tap. Every component draws whole logical pixels with nearest-neighbour scaling, so icons, text and the LCD line up. With about 64 logical pixels across the Watch5 Pro's 450 px, a logical pixel is 7 px. A 12×12 icon with 1 px of padding is then 98 px, about 49 dp, which meets the 48 dp touch-target minimum (24 §2). The real dp width still has to be measured on the watch (20 §4). The phone uses the same grid with bigger pixels.
 - **Restyling is data.** Icons are `.sprite` files in `content/icons/`, the font is a glyph sheet in `content/fonts/`, the UI palette and grid size are in `themes/*.json`, and the pet's screen and its looks are in `screens/` and `looks/` (§4.7). All of them hot-reload (§10).
@@ -1110,7 +1117,7 @@ This revision adds two things that make networked features easier:
 
 1. **`:core` vocabulary and loader first:** Condition, Effect, vars, ContentLoader, Validator and text sprites. Then the rule blocks plus `core-standard.json` (seeded from spec 10), the first pets and activities as data, Left/Right, and the player record (it must be in the first release, §7.4). Gate: the first scenario tests green.
 2. **Test harness:** contract tests, scenario DSL, golden frames, balance report. From here on, every addition is covered for free.
-3. **`:shared` + `:wear`:** PetRepository, the **retro UI kit** (pixel grid, font, icons, LCD view), the home screen with its data-driven activity ring and need bubble, choice screens, generic game screen, reactions, scenes, screens and looks, strings, the sound synthesizer, the pet gestures, pause, **dev panel with time-warp and hot-reload**. Ship standalone.
+3. **`:shared` + `:wear`:** PetRepository, the **retro UI kit** (pixel grid, font, icons, LCD view), the home screen in both layouts (slide strip and pet first, §8.3) with the need bubble, choice screens, generic game screen, reactions, scenes, screens and looks, strings, the sound synthesizer, the pet gestures, pause, **dev panel with time-warp and hot-reload**. Ship standalone.
 4. Alarm, `CallNotifier` with **quick-care buttons** and `QuickActionReceiver`, onboarding for the notification and alarm permissions; then tile and complication as retro bitmaps.
 5. New content, games and rulesets, each as data or one class.
 6. `PetSync` over the Data Layer together with `:mobile` and the merge (§12). The phone runs the pet alone or merged with a watch. There is no phone app before this step.

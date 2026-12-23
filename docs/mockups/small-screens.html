@@ -44,6 +44,7 @@ ul.checks li.bad::before{content:"✗";color:var(--bad)}
 <header class="band"><div class="w">
 <h1>Home screen layouts by watch size</h1>
 <p>Four ways to place the care icons around the pet's 32×16 screen, each on a small round watch, a Galaxy Watch5 Pro and a square watch, drawn to scale. Every tap target is drawn as a circle of the size chosen below (48 dp to start, Google's minimum for Wear OS); change it to see what smaller targets buy. The checks under each screen are worked out by the page, not drawn by hand.</p>
+<p><strong>Decision (2026-12-23):</strong> E, the slide strip, is the default home layout, and D, pet first, is the alternative in Settings → Home layout (architecture §8.3). A, B and C are kept below for reference.</p>
 <p class="mute">Placeholder art. Sizes assume 2 device pixels per dp; the square watch is Android Studio's square preview size, and real square watches vary.</p>
 <div class="controls">
 <label><input type="checkbox" id="tgt" checked> Show tap targets</label>
@@ -74,9 +75,9 @@ const VARIANTS = [
     n:6, big:false },
   { id:'C', title:'C · Four big buttons', text:'Three care groups plus "more", drawn twice as large, with targets 8 dp bigger than the size chosen at the top. Easy to hit on any watch; more care goes through the list.',
     n:4, big:true },
-  { id:'D', title:'D · Pet first, one care button', text:'The pet\u2019s screen sits higher and gets all the room the icons would have used. The need bubble still gives one-tap care; everything else is behind one Care button (a pill 8 dp taller than the chosen size) that opens the list below.',
+  { id:'D', title:'D · Pet first, one care button (chosen: the alternative)', text:'The pet\u2019s screen sits higher and gets all the room the icons would have used. The need bubble still gives one-tap care; everything else is behind one Care button (a pill 8 dp taller than the chosen size) that opens the list below.',
     n:1, big:true, petFirst:true },
-  { id:'E', title:'E · Slide strip on the right', text:'Your idea, borrowed from watch-face colour pickers: all eight care items sit on a strip along the right edge. Turn the bezel or drag up and down to move the strip; the item in the middle is the selected one and its name shows under the pet. Tap the middle item to use it; tap any other item to bring it to the middle, so tap alone reaches everything. When the pet needs something, the strip turns to that item by itself.',
+  { id:'E', title:'E · Slide strip on the right (chosen: the default)', text:'Your idea, borrowed from watch-face colour pickers: all eight care items sit on a strip along the right edge. Turn the bezel or drag up and down to move the strip; the item in the middle is the selected one and its name shows under the pet. Tap the middle item to use it; tap any other item to bring it to the middle, so tap alone reaches everything. When the pet needs something, the strip turns to that item by itself.',
     note:'Try it: click an icon, scroll over a watch, or use the arrow keys and Enter. The right edge is free on Wear OS (back is a swipe from the left), and the strip only scrolls vertically, so it fits the no-horizontal-swipe rule.',
     strip:true },
 ];
@@ -292,7 +293,7 @@ function cellHtml(id, d, v) { return `<div class="cell"><canvas id="${id}" ${v.s
 const main = document.getElementById('main');
 main.innerHTML = VARIANTS.map(v => `<section class="band variant"><div class="w"><h2>${v.title}</h2><p>${v.text}</p>${v.note ? `<p class="mute">${v.note}</p>` : ''}<div class="row">${DEVICES.map((d,i)=>cellHtml(`c${v.id}${i}`, d, v)).join('')}</div></div></section>`).join('')
   + `<section class="band variant"><div class="w"><h2>The care list</h2><p>What "more" opens in B and C, and what Care opens in D: one row per care group, scrolled with a vertical swipe or the bezel. Rows are 8 dp taller than the tap-target size chosen at the top. On a round screen the rows near the top and bottom get narrow, so they lose their labels first.</p><div class="row">${DEVICES.map((d,i)=>`<div class="cell"><canvas id="list${i}" style="width:min(100%, ${Math.round(d.W*0.66)}px)" role="img" aria-label="Care list on a ${d.name} watch"></canvas><div class="dev">${d.name}</div><div class="spec">${d.spec}</div><div class="score" id="list${i}-s"></div></div>`).join('')}</div></div></section>`
-  + `<section class="band variant"><div class="w"><h2>Mixing layouts</h2><p>The layout doesn't have to be the same everywhere. The UI kit can pick one by screen size, for example A on large watches and E or D on small and square ones, because the icons come from content either way.</p></div></section>`;
+  + `<section class="band variant"><div class="w"><h2>Status and Settings</h2><p>With the slide strip, vertical drags and the bezel turn the strip, so the home screen is one screen rather than a pager. Status and Settings are the last items of the strip, and in the pet-first layout the last rows of the care list.</p></div></section>`;
 
 function draw() {
   VARIANTS.forEach(v => DEVICES.forEach((d,i) => {
