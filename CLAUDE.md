@@ -24,7 +24,7 @@ Retro-tamagochi is the repository of **Digital Pet** (`com.egelon.digitalpet`), 
 | `core/` (`:core`) | Pure Kotlin, **no Android dependencies**. Packages: `model/` (PetState, Action, PetEvent), `lang/` (Condition, Effect, interpreter), `content/` (loader, validator, sprite parser), `engine/` (PetSimulation, ruleset runner), `catalog/` (`Catalog.kt` + one file per code block), `pixel/` (PixelFrame rendering: home view, scenes, games). Tests: contract tests, scenarios, balance report, golden save fixtures |
 | `shared/` (`:shared`) | Android library used by both apps: `AppGraph`, `PetRepository` (DataStore), `CallAlarm`, `CallNotifier`, `QuickActionReceiver`, `BootReceiver` (receivers declared once in its manifest), ViewModels, `GameScreen`, the retro UI kit (`ui/retro/`, plain Compose only), the reaction player, and the dev panel (in `src/debug/`). Packages `content/` as assets |
 | `wear/` (`:wear`) | Thin Wear OS app: screens and navigation (with the Wear Compose containers), tile, complication, ambient handling |
-| `mobile/` (`:mobile`) | Thin phone app: screens, optional widget. Shows the watch's pet and sends care `Action`s to it; the watch alone runs the pet. Built together with `PetSync` (architecture §14); same `applicationId` and signing key as `:wear` |
+| `mobile/` (`:mobile`) | Thin phone app: screens, optional widget. Runs the pet too, on its own or merged with a watch (architecture §12). Built together with `PetSync` (architecture §14); same `applicationId` and signing key as `:wear` |
 
 The `content/` folder and the Gradle modules do not exist yet. Create them exactly as laid out in architecture §3 and in the build order of §14.
 
@@ -35,8 +35,8 @@ The `content/` folder and the Gradle modules do not exist yet. Create them exact
 - **No inheritance** between pet files or between ruleset files. Every file is complete; variants are copies.
 - **Keep the vocabulary closed** (§5). Logic that does not fit belongs in a catalog code block, not in a new condition or effect type, unless the architecture is updated.
 - **The engine is pure and deterministic.** Time enters only as a `now` argument; randomness only from the project's seeded `Rng` stored in `PetState`. No Android or I/O in `:core`.
-- **One way to change the pet:** `PetRepository.submit(Action)`, from the UI, notifications, the dev panel and, later, the network alike. Nothing runs in the background. Every entry point catches up, saves and schedules one wake-up.
-- **Interaction (§8):** direct touch only; tap must be enough for everything, including every game. Rotary is optional. No horizontal swipes in the UI, no long-press-only actions, no emulated A/B/C buttons. All screens use the retro UI kit on one pixel grid.
+- **One way to change the pet:** `PetRepository.submit(Action)`, from the UI, notifications, the dev panel and, later, the network alike. The other device's actions arrive through `PetRepository`'s merge, which replays them with the simulation (§12). Nothing runs in the background. Every entry point catches up, saves and schedules one wake-up.
+- **Interaction (§8):** direct touch only; tap must be enough for everything, including every game. Rotary is optional. No horizontal swipes for navigation; the only gestures are stroking the pet and swiping poop away, inside the pet's screen, each with a tap path. No long-press-only actions, no emulated A/B/C buttons. All screens use the retro UI kit on one pixel grid.
 - **One pet at a time**, saved with the player record in one `SaveFile` (§7.4).
 - **Saves stay compatible (§9):** ids are permanent (use `replaces`), new fields get defaults, schema changes need a migration, and the golden save fixtures must keep loading.
 - **Tests:** every change keeps the contract tests, scenario tests and golden frames green. An intended behaviour change updates its scenario test or golden frame in the same commit.

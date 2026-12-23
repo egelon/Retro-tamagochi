@@ -9,7 +9,7 @@
 > - 2026-12-22: what goes in `:shared` and what goes in each app is fixed (§3.1). The phone app ships together with watch–phone sync (§14).
 > - 2026-12-22: animations are built from poses, props, scenes and effects (§4.6). Pets' `animations` become `poses`; activities and reactions name a scene.
 > - 2026-12-22: ids name their pack and their file (§4). Sprites have four shades. The pet's screen (resolution and colours) is a configurable file, ready for colour screens later, and screen looks (a tint such as green, LCD effects) are separate files you can swap (§4.7). All text lives in `content/strings/` (§4.8).
-> - 2026-12-23: product decisions: the app is **Digital Pet** (`com.egelon.digitalpet`), runs on any Wear OS watch, is sideloaded for now and has no backup (§3.1); one pet at a time with a player record and family tree (§7.4); a pause buried in Settings (§7.5); retro beeps as data (§4.9); the phone app can care for the pet too (§12).
+> - 2026-12-23: product decisions: the app is **Digital Pet** (`com.egelon.digitalpet`), runs on any Wear OS watch, is sideloaded for now and has no backup (§3.1); one pet at a time with a player record and family tree (§7.4); a pause buried in Settings (§7.5); retro beeps as data (§4.9). Both the watch and the phone run the pet, alone or together, and their copies merge (§12). Stroking the pet and swiping poop away are optional gestures (§8.1).
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -178,7 +178,7 @@ mobile/                the phone Activity and screens · optional home-screen wi
 - **Any Wear OS watch, round or square**, on Wear OS 3 or later (`minSdk = 30`, 21 §2.4). The Galaxy Watch5 Pro is the reference device and must always work. Screen sizes and shapes are handled by the UI kit (§8.3, §8.5), and Compose previews cover a small round, a large round and a square watch.
 - **Sideloaded for now** (adb or Wi-Fi ADB, 22 §2), signed with our own release key. Google Play's rules (target SDK deadlines, permission declarations, the store listing) apply once we publish there.
 - **No backup.** Both apps set `android:allowBackup="false"` and exclude the save from device-to-device transfer, so a pet stays on the watch it lives on and is lost with it.
-- **The phone app ships together with `PetSync`** (§12, §14). Until sync exists there is no phone app, so the player never has two separate pets.
+- **The phone app ships together with `PetSync`** (§12, §14). The phone can run the pet on its own, with no watch at all, and when a watch is paired the two copies merge, so the player still has one pet.
 
 ---
 
@@ -253,6 +253,7 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
 }
 ```
 
+- An activity can also be started by a gesture on the pet, with `"gesture": "stroke"` or `"swipe-poop"` (§8.1).
 - A **new food or toy** is a copy of this file with other numbers, plus a prop sprite and a copied scene if it should look different (§4.6).
 - An activity with genuinely unusual behaviour sets `"code": "classic:discipline"` instead of `effects`. The behaviour is then a Kotlin class in `catalog/` (§6), but the menu entry, icon and scene still come from data.
 - The care menu on watch and phone is **built from the loaded activities**, so a new file appears on both with no UI work.
@@ -651,7 +652,11 @@ class PetSimulation(private val content: Content, private val catalog: Catalog) 
 data class Now(val epochMs: Long, val utcOffsetMinutes: Int)   // the system clock, read by PetRepository (§7.1)
 
 @Serializable
-data class SaveFile(val pet: PetState, val record: PlayerRecord)  // one pet at a time, saved together with the player record
+data class SaveFile(                // one pet at a time, saved together with the player record
+    val pet: PetState,
+    val record: PlayerRecord,
+    val sync: SyncLog? = null,       // only when a second device is paired (§12)
+)
 ```
 
 The runtime is as in revision 2:
@@ -756,7 +761,7 @@ data class Life(
 - **Quick care from notifications.** The pet's call notification has action buttons that care for the pet without opening the app.
 - **Retro look on every screen.** Menus, text, icons and dialogs are all pixel art, not only the pet's LCD.
 
-Open: gestures on the pet itself, such as stroking it or swiping poop away, are not included for now. If wanted later, they are extra inputs on the home screen that submit the same `Action`s.
+**Decision (2026-12-23): touching the pet.** Stroking the pet and swiping poop away are optional gestures on the home screen (§8.1). Like everything else, each one has a tap path.
 
 ### 8.1 Inputs and their jobs
 
@@ -767,7 +772,14 @@ Open: gestures on the pet itself, such as stroking it or swiping poop away, are 
 | **Rotary** (Watch5 Pro touch bezel; crowns and physical bezels on other watches) | Same as vertical swipe; games may also use it | No: the touch bezel can be switched off (24 §1) |
 | **Back** (left-edge swipe, Back key) | Close the current screen; at home, leave the app. Handled with `BackHandler` / Navigation 3, never with key events (24 §4) | Yes (system) |
 | **Notification action buttons** | Quick care (§8.4) | No |
-| Not used | Horizontal swipes in the UI (they fight the system back swipe), long-press (hidden), multi-touch, wrist gestures, stem buttons, the Home key (never delivered to apps) | — |
+| **Gestures on the pet** (home screen only) | **Stroke:** rub back and forth over the pet. **Swipe poop away:** drag across a poop, in any direction. Each runs an activity that also has a tap path. | No: optional extras |
+| Not used | Horizontal swipes for navigation (they fight the system back swipe), long-press (hidden), multi-touch, wrist gestures, stem buttons, the Home key (never delivered to apps) | — |
+
+How the gestures stay out of the way of the system:
+- **They only count inside the pet's screen** (`LcdView`), which sits in the middle of the display. That area consumes its own drags, so a stroke never reaches swipe-to-dismiss. The outer edge stays free, and a swipe that starts there is always Back (24 §2.3, §2.4).
+- **Each gesture names an activity.** An activity file can add `"gesture": "stroke"` or `"gesture": "swipe-poop"`. The stroke runs a new activity such as `classic:stroke` (a small happiness boost, its numbers in its file), which also has a menu entry. Swiping poop away runs `classic:flush`, the same activity as the Clean icon. The validator rejects an activity with a gesture but no menu entry, so tapping always stays enough.
+- **The list of gestures is closed**, like the vocabulary: `stroke` and `swipe-poop`. A new gesture is UI code in the kit plus an architecture update.
+- Gestures are off in ambient mode, and TalkBack users use the tap paths.
 
 ### 8.2 Screen map
 
@@ -855,7 +867,7 @@ sequenceDiagram
 - **Games are not quick actions.** A need whose answer is a game uses `open`: tapping the notification opens the app on that screen.
 - **Retro look, within limits.** Wear OS draws notifications with system UI. We supply a pixel-art large icon (the pet's current LCD frame rendered to a bitmap) and a pixel-style small icon; the text uses the system font.
 - **Permissions.** `POST_NOTIFICATIONS` (Wear OS 4 / API 33 and later) and the exact-alarm permission are requested on a retro onboarding screen at first launch, explaining why. Without them the pet still works; reminders just come later or not at all.
-- **One device notifies.** Once `PetSync` exists (§12), only the watch, the device that simulates the pet, posts call notifications.
+- **One device notifies.** While a watch with the app is connected, only the watch posts call notifications. The phone posts them only when it can't reach a watch (§12).
 - **Tile and complication** show the pet as glances and open the app on tap. If tile quick actions are wanted later, they can reuse `QuickActionReceiver`.
 
 ### 8.5 A retro UI kit instead of Material
@@ -954,7 +966,7 @@ These **contract tests** in `:core` iterate over everything loaded, so a new pet
 - **Screens, sprites and scenes:** everything a ruleset reaches is drawn for the ruleset's screen, and every sprite uses only palette numbers that screen has (§4.7); sizes fit the screen and frame dimensions are consistent per pose; every scene track names one existing pose, prop or effect and stays inside the scene's length; a pose a scene needs but a pet lacks is a warning (it falls back to `idle`).
 - **Golden LCD frames:** every pet × pose, every pet × scene (a few sampled times each), the home view in each state, and every game's first frames are rendered to text snapshots. A diff appears in review when art or rendering changes.
 - **Games:** every game declares `tap` among its inputs; random-input fuzzing (taps anywhere on the canvas, plus rotary if declared) with fixed seeds must always finish and return a `GameResult`. Rewards are applied to a sample pet and validated.
-- **Rulesets:** every ruleset is complete (all keys present, every rule and check id in the catalog), and a readable diff against `core:standard` is printed for review; for every ruleset, catch-up stays deterministic and split-invariant (catching up in two parts gives the same state as in one, as in spec 10's V15).
+- **Rulesets:** every ruleset is complete (all keys present, every rule and check id in the catalog), and a readable diff against `core:standard` is printed for review; for every ruleset, catch-up stays deterministic and split-invariant (catching up in two parts gives the same state as in one, as in spec 10's V15); merging two devices' logs gives the same pet and record whichever device merges, in whatever order and however many steps (§12).
 - **Catalog hygiene:** a warning for code blocks no content uses, and an error for ids used by content but missing from the catalog.
 - **Scenario tests:** the behaviour we want, written in the scenario DSL. The first ones are adapted from spec 10 §12.1; they change whenever we deliberately change the design.
 
@@ -967,14 +979,33 @@ Nothing is built for networking yet. Revision 2's seams remain:
 - one serialisable, versioned `PetState`;
 - a pure, shared engine.
 
-Watch ↔ phone sync is still one `PetSync` class over the Data Layer (25 §8), with the watch simulating and the phone projecting the snapshot.
+Watch ↔ phone sync is still one `PetSync` class over the Data Layer (25 §8).
 
-**Decision (2026-12-23): the phone app can care for the pet, not only show it.**
-- **The watch is the only device that runs the pet.** A tap on the phone builds the same `Action` the watch would. `PetSync` sends it to the watch, and the watch applies it through `PetRepository.submit`. The phone never changes the pet itself.
-- **The phone shows the watch's latest snapshot.** After every change, the watch sends the new `SaveFile` to the phone, and the phone's screens draw from it.
-- **Offline phone actions wait.** If the watch can't be reached, the phone queues the action and sends it when the connection returns. `submit` catches up first and checks `refuseIf` against the state at that moment, so an action that no longer makes sense (feeding a pet that has since been fed) is refused, exactly as on the watch. The action's UUID stops a queued action from being applied twice.
-- **Games on the phone** run on the phone. Only `StartGame` and `FinishGame` cross to the watch, so the seed and the rewards still come from the watch's pet.
-- **Only the watch notifies** (§8.4), so the player gets one buzz, not two.
+**Decision (2026-12-23): both the watch and the phone run the pet, and their copies merge.** You can care for the pet on either device, with or without the other one nearby. A phone-only player needs no watch at all.
+
+```kotlin
+@Serializable
+data class SyncLog(
+    val basePet: PetState,               // the last pet both devices agreed on
+    val baseRecord: PlayerRecord,        // and the player record at that point
+    val actions: List<LoggedAction>,     // every action since then, from either device
+)
+
+@Serializable
+data class LoggedAction(val action: Action, val now: Now, val deviceId: String)
+```
+
+- **Each device keeps a shared starting point and a log.** With a second device paired, the save holds the base both devices agreed on and every action since then, each stamped with its `Now` and the device it came from. The device's current pet is the base with the log replayed up to now; it is kept up to date as actions happen, so nothing is replayed on every tap.
+- **On reconnect, they swap logs.** `PetSync` sends each device the actions it hasn't seen. `PetRepository` merges them, which makes it an entry point like any other: it catches up, saves, syncs the notification and reschedules. The merge is a pure function in `:core` (`engine/Merge.kt`). It puts all actions in one order (by time, then by UUID) and replays them from the base with `PetSimulation`. The simulation is deterministic, so both devices reach exactly the same pet and the same player record, with no winner.
+- **The base moves forward** once both devices have seen an action, and the log drops it. The log stays short while the devices meet regularly.
+- **Conflicts are settled by replay.** If both devices did the same thing while apart (both fed the pet), the later action is refused in the merged replay, exactly as if it had been tapped twice on one device. The pet simply updates to the merged state; there is no conflict dialog.
+- **Games** played on either device keep their result. `FinishGame` carries the score, so the merge applies the rewards as played.
+- **One device alone** has no partner and keeps no log (`sync` is null). It runs exactly as before.
+- **Two different pets on first pairing.** If the watch and the phone each have a pet when they first connect, the player is asked which one to keep. The other one's life ends in the player record, marked as released.
+- **Apart for a long time.** If the devices haven't met for 30 days, a log can no longer be merged. On the next connection the copy with the most recent action is kept, and the other device takes a copy of it. This bounds both the log and the cost of a merge.
+- **Notifications.** Each device schedules its own wake-up from its own copy. While a watch with the app is connected, only the watch notifies and buzzes. The phone notifies only when it can't reach a watch, so a phone-only player still gets reminders and a watch wearer gets one buzz, not two.
+- **Clocks.** Actions are ordered by the clock of the device that made them. A phone and a watch normally agree within seconds, which doesn't change the order of minute-based play.
+- **Checks.** Merge tests in `:core` require the same result whichever device merges, whatever order the logs arrive in, and whether the logs are merged in one step or several (§11).
 
 A `PeerLink` interface (send, receive, discover) is extracted only when a second transport (BLE, Wi-Fi LAN or a server) is actually built.
 
@@ -1020,7 +1051,7 @@ This revision adds two things that make networked features easier:
 3. **`:shared` + `:wear`:** PetRepository, the **retro UI kit** (pixel grid, font, icons, LCD view), the home screen with its data-driven activity ring and need bubble, choice screens, generic game screen, reactions, **dev panel with time-warp and hot-reload**. Ship standalone.
 4. Alarm, `CallNotifier` with **quick-care buttons** and `QuickActionReceiver`, onboarding for the notification and alarm permissions; then tile and complication as retro bitmaps.
 5. New content, games and rulesets, each as data or one class.
-6. `PetSync` over the Data Layer together with `:mobile`, which shows the watch's pet and sends care actions to it (§12). There is no phone app before this step, so the player never has two separate pets (§3.1).
+6. `PetSync` over the Data Layer together with `:mobile` and the merge (§12). The phone runs the pet alone or merged with a watch. There is no phone app before this step.
 7. Peer features (§12).
 
 ---
