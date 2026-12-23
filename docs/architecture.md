@@ -13,6 +13,7 @@
 > - 2026-12-23: review fixes: the event list (§7), ruleset fallbacks for missing pets (§4.4, §9), the content and version check before a merge (§12), time-warp and sync (§10), and stale wording throughout.
 > - 2026-12-23: answers to the review: one mode for now, the classic one (§4.4); each screen pixel is a solid square, starting with the classic 32×16 screen and the `classic:grey` look (§4.7); the player picks a three-letter name for each pet from a list (§4.8, §7.4); a `chance` condition (§5); New egg on a living pet releases it (§7.4); sound starts on on the phone (§4.9); drags on the pet stay clear of the system's edge gestures (§8.1); iPhones are out of scope (§3.1); and the defaults the review assumed are confirmed (§7.6). The home screen layout for small watches is still open, with mockups to choose from (§8.3).
 > - 2026-12-23: two home layouts, chosen in Settings: the **slide strip** (the default) and **pet first** (§8.3). Home is a single screen; Status and Settings are reached from the strip or the care list (§8.2).
+> - 2026-12-23: first implementation (steps 1–6 of §14). What building it settled is written into the sections it concerns: the foldable phone layouts and the packages of the apps (§3.1), the first content (§4.4), the `GameSetup` and `colorCounts` parts of the code blocks (§6), the small-watch sizes and the edge swipe (§8.3), the dev panel as its own launcher entry (§10), and how two devices pair (§12).
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -171,6 +172,8 @@ shared/src/main/…      AppGraph · PetRepository + DataStore · CallAlarm · C
                        BootReceiver · ViewModels · GameScreen + GameUiOverrides · reaction player · ui/retro/ (the kit)
 shared/src/main/AndroidManifest.xml   declares the alarm, boot and quick-action receivers once for both apps
 shared/src/debug/…     the dev panel (debug builds only)
+                       packages: reaction/ (synthesizer, speaker, buzzer, player) · sync/ (PetSync) ·
+                       ui/ (view model, menus, menu screens) · ui/pet/ · ui/game/ · ui/retro/
 wear/                  the watch Activity, navigation and screens · tile · complication · ambient mode
 mobile/                the phone Activity and screens · optional home-screen widget
 ```
@@ -181,6 +184,18 @@ mobile/                the phone Activity and screens · optional home-screen wi
 - **`AppGraph` lives in `:shared`.** It loads the content and creates `PetSimulation` and `PetRepository`. Each app creates one `AppGraph` when its process starts; there is no dependency-injection framework.
 - **The app is called Digital Pet, and both apps use `applicationId = "com.egelon.digitalpet"` and the same signing key.** The Data Layer only connects apps with a matching package name and signature, and Google Play requires it for a watch app with a phone app (21 §3.3, 25 §1.2). `namespace` may differ per module. The package name never changes once released.
 - **Any Wear OS watch, round or square**, on Wear OS 3 or later (`minSdk = 30`, 21 §2.4). The Galaxy Watch5 Pro is the reference device and must always work. Screen sizes and shapes are handled by the UI kit (§8.3, §8.5), and Compose previews cover a small round, a large round and a square watch.
+- **The phone app follows Google's guidance for large screens and foldables.** It never locks the orientation or aspect ratio, stays resizable, and picks its layout from the window, never from the device type. One function, `PhoneLayout.of` in `:mobile`, decides from the window size class and the fold (Jetpack WindowManager):
+
+  | Window | Layout |
+  |---|---|
+  | Compact or medium width, taller than wide | Pet on top, controls or the open screen below; other screens take the whole window |
+  | Expanded width, or wider than tall with room for two panes | Pet on the left, the open screen on the right; a game takes the whole window |
+  | Half-folded like a book | Pet left of the hinge, the open screen right of it |
+  | Half-folded on a table | Pet above the hinge, the open screen below it |
+
+  Nothing is drawn across a separating hinge. While a game is open beside a hinge, the pet's pane shows only the clock, because the pet is in the game. The open screen, its scroll position and a running game survive folding, rotating and resizing.
+- **Test devices:** a Samsung Galaxy Z Fold 8 for the phone app, and a connected 44 mm Samsung Galaxy Watch5 (450×450 px, the same resolution as the reference device) for the watch app.
+- **`BootReceiver` also handles** an app update, a change of time or time zone, and a change of the exact-alarm permission. Each of them can drop or misplace the one scheduled alarm.
 - **Android only.** iPhones and other Apple devices are out of scope for now: there is no iPhone app, and the phone app is for Android phones.
 - **Sideloaded for now** (adb or Wi-Fi ADB, 22 §2), signed with our own release key. Google Play's rules (target SDK deadlines, permission declarations, the store listing) apply once we publish there.
 - **No backup.** Both apps set `android:allowBackup="false"` and exclude the save from device-to-device transfer, so the pet lives only on the player's own devices. With a watch and a phone paired, losing one device keeps the pet on the other; with one device, the pet is lost with it.
@@ -335,6 +350,14 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
 - Each pet save records its `rulesetId`, so changing one mode never changes pets that live in another.
 - **Every ruleset file is complete and self-contained**, like pet files: no inheritance between rulesets. The whole rule order, every number and every variable of a mode can be read in one file. An easy mode or a seasonal event is a full copy with its differences edited in: still data, not a code fork. The validator rejects missing keys, and a test prints the differences between any ruleset and `core:standard`, so reviewers can still see what a mode changes.
 - `resetOn` (`never`, `evolve`, `death`) covers rules such as "care mistakes reset at each evolution".
+
+**What the first version ships (2026-12-23).** The `classic` pack only. The `forest` pack, `Loneliness` and `FullMoon` in this document are examples of additions and are not built.
+- The remaining numbers of the rule blocks (first timers, nap length, neglect and sickness limits, old age, discipline step) are `globals` too, so none is hard-coded.
+- `classic:strokeCooldown` is a rule block with a variable of the same name. It limits how often stroking cheers the pet up.
+- `misbehaving` is a need of its own in `needs.json`, answered by scolding.
+- A sleeping pet refuses snacks as well as meals, and leaving the lights on counts as a mistake only if they are on.
+- A tap on the pet plays the `classic:greet` scene.
+- The font is a glyph sheet plus a small JSON file that names the glyphs and the spacing.
 
 ### 4.5 Reactions and themes
 
@@ -629,17 +652,19 @@ interface SchedulerCheck  { val id: String; fun check(s: PetState, ctx: RuleCtx)
 interface CodeActivity    { val id: String; fun perform(s: PetState, ctx: RuleCtx): Step }
 interface CustomCondition { val id: String; fun test(s: PetState, ctx: RuleCtx): Boolean }
 interface CustomEffect    { val id: String; fun apply(s: PetState, ctx: RuleCtx): Step }
-interface ScreenEffect    { val id: String; fun apply(f: PixelFrame, progress: Float): PixelFrame }  // progress 0..1 over its track
+interface ScreenEffect    { val id: String; val colorCounts: Set<Int>; fun apply(f: PixelFrame, progress: Float): PixelFrame }  // progress 0..1 over its track
 
 interface MiniGame<G> {                      // pure state machine on its own pixel canvas
     val id: String
-    fun start(pet: PetState, params: JsonObject, rng: Rng): G
+    fun start(pet: PetState, params: JsonObject, rng: Rng, setup: GameSetup): G   // setup: game id + loaded content
     fun onInput(g: G, input: GameInput): G   // tap at canvas x,y · rotary steps · back (§8.6)
     fun onTick(g: G): G                      // fixed 30 Hz game tick, so games stay deterministic
     fun frame(g: G): PixelFrame              // sized for the screen named in game.json
     fun result(g: G): GameResult?            // null while running; rewards come from game.json
 }
 ```
+
+`GameSetup` gives a game its own sprites, the pet's poses and the screen named in `game.json`. `colorCounts` lists the screen colour counts a screen effect supports, so the validator can refuse a scene that uses it on another screen.
 
 `RuleCtx` gives read access to the pet's params, the ruleset's `globals` and the loaded content. A rule therefore reads `ctx.globals.careCallWindow` instead of hard-coding `14`, which is what makes numbers tunable in data.
 
@@ -881,6 +906,10 @@ Back from any screen returns towards home; back on home leaves the app. **Home i
 - **Tap the pet** to show a status overlay (hearts, age) for two seconds, with a short reaction scene (§4.6).
 - **No accidental care.** Turning the strip never acts, only tapping the middle item does. In ambient mode the first tap only wakes the screen, and nothing is tappable while dimmed. Destructive actions (new egg) always ask for confirmation. There are no hidden long-press actions.
 
+- **Sizes in use.** `HomeLayout` in `:shared` searches for the largest LCD pixel, up to 8 dp, that clears the strip or button, the clock and the edge. A classic pixel is 7 device pixels on a 450 px round watch and 5 on a 384 px round or 360 px square one with the strip, as in the mockup. With large pixels on the smallest round watch the clock can cover the strip's upper neighbour; tapping still reaches every item.
+- **Leaving with a swipe.** Before Wear OS 6 (API 36) the system's swipe-to-dismiss would take strokes that start anywhere on the screen. The watch app turns it off there and accepts the back swipe only from the left edge. From Wear OS 6 the system's own back gesture is used.
+- **While paused,** the "Paused" banner takes the clock's place above the pet.
+
 Needs are data, written in the shared vocabulary (§5). Rules decide *when* the pet calls; `needs.json` decides *what the player sees and can do about it*:
 
 ```jsonc
@@ -986,7 +1015,7 @@ sealed interface GameInput {
 
 ## 10. The fast feedback loop
 
-**Dev panel** (debug builds only, in `:shared`'s `src/debug/` source set, §3.1):
+**Dev panel** (debug builds only, in `:shared`'s `src/debug/` source set, §3.1). It is its own launcher entry, "Digital Pet Dev", so the apps' screens hold no trace of it. The warped clock is saved, so it survives a restart of the app:
 - **Time-warp** ×1 / ×60 / ×600 and **"skip to next event"** (uses `nextEventAt`, §7.2). Real elapsed time is what feeds catch-up, so warping is just a different `Now` for `PetRepository`. The time of day follows the warped clock (§7.1), so warping also reaches bedtime and wake-up.
 - **Time-warp and sync don't mix.** Once time-warp or a `Debug` edit has been used, the device stops syncing, and on its next connection it takes the other device's copy instead of merging. Warped times never reach another device's pet.
 - **Edit state:** pick species, stage and ruleset; set any stat, variable or flag; set the random seed; raise any event. Each edit is an `Action.Debug` sent through `PetRepository.submit` (§7.3).
@@ -1065,6 +1094,7 @@ data class LoggedAction(val action: Action, val now: Now, val deviceId: String)
 
 - **Each device keeps a shared starting point and a log.** With a second device paired, the save holds the base both devices agreed on and every action since then, each stamped with its `Now` and the device it came from. The device's current pet is the base with the log replayed up to now; it is kept up to date as actions happen, so nothing is replayed on every tap.
 - **On reconnect, they swap logs.** `PetSync` sends each device the actions it hasn't seen. `PetRepository` merges them, which makes it an entry point like any other: it catches up, saves, syncs the notification and reschedules. The merge is a pure function in `:core` (`engine/Merge.kt`). It puts all actions in one order (by time, then by UUID) and replays them from the base with `PetSimulation`. The simulation is deterministic, so both devices reach exactly the same pet and the same player record, with no winner.
+- **Pairing.** `PetSync` publishes one `SyncPacket` per device: device id, app version, content hash, save and the shared `Pairing`. The rules are a pure function in `:core` (`engine/Pairing.kt`). If only one device has a pet, that device starts the pairing and the other takes a copy. If both have one, the phone asks which to keep, because it has the bigger screen. The watch app announces the `digital_pet_watch` capability, which is how the phone knows whether a watch that notifies is in reach.
 - **The base moves forward** once both devices have seen an action, and the log drops it. The log stays short while the devices meet regularly.
 - **Conflicts are settled by replay.** If both devices did the same thing while apart (both fed the pet), the later action is refused in the merged replay, exactly as if it had been tapped twice on one device. The pet simply updates to the merged state; there is no conflict dialog.
 - **Games** played on either device keep their result. `FinishGame` carries the score, so the merge applies the rewards as played.

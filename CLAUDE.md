@@ -44,7 +44,15 @@ Retro-tamagochi is the repository of **Digital Pet** (`com.egelon.digitalpet`), 
 | `wear/` (`:wear`) | Thin Wear OS app: screens and navigation (with the Wear Compose containers), tile, complication, ambient handling |
 | `mobile/` (`:mobile`) | Thin phone app: screens, optional widget. Runs the pet too, on its own or merged with a watch (architecture §12). Built together with `PetSync` (architecture §14); same `applicationId` and signing key as `:wear` |
 
-The `content/` folder and the Gradle modules do not exist yet. Create them exactly as laid out in architecture §3 and in the build order of §14.
+Steps 1–6 of the build order (§14) are implemented; step 7 (peer features) is not. Only the `classic` content pack exists.
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `./gradlew :core:test :shared:testDebugUnitTest :wear:testDebugUnitTest :mobile:testDebugUnitTest --parallel` | All tests. The app tests also save a picture of every screen in `wear/build/screens/` and `mobile/build/screens/`; look at them after a UI change |
+| `./gradlew :core:balanceReport` | Balance report |
+| `./gradlew :wear:assembleDebug :mobile:assembleDebug` | Both debug APKs, in `<module>/build/outputs/apk/debug/` |
 
 ### Rules to follow
 
