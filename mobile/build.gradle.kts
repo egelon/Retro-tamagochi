@@ -37,6 +37,7 @@ android {
 dependencies {
     implementation(project(":shared"))
     implementation(libs.androidx.window)
+    implementation(libs.androidx.window.core)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.compose.ui.test.junit4)
