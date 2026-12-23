@@ -66,7 +66,7 @@ class CallNotifier(private val graph: AppGraph) {
 
     private fun open(screen: String?): PendingIntent = PendingIntent.getActivity(
         context,
-        0,
+        ID,
         homeIntent(graph).apply { if (screen != null) putExtra(OPEN, screen) },
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
