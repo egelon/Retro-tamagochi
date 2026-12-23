@@ -9,6 +9,7 @@
 > - 2026-12-22: what goes in `:shared` and what goes in each app is fixed (§3.1). The phone app ships together with watch–phone sync (§14).
 > - 2026-12-22: animations are built from poses, props, scenes and effects (§4.6). Pets' `animations` become `poses`; activities and reactions name a scene.
 > - 2026-12-22: ids name their pack and their file (§4). Sprites have four shades. The pet's screen (resolution and colours) is a configurable file, ready for colour screens later, and screen looks (a tint such as green, LCD effects) are separate files you can swap (§4.7). All text lives in `content/strings/` (§4.8).
+> - 2026-12-23: product decisions: the app is **Digital Pet** (`com.egelon.digitalpet`), runs on any Wear OS watch, is sideloaded for now and has no backup (§3.1); one pet at a time with a player record and family tree (§7.4); a pause buried in Settings (§7.5); retro beeps as data (§4.9); the phone app can care for the pet too (§12).
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -51,7 +52,7 @@ flowchart TB
         D_PETS["pets/ID/<br/>pet.json + *.sprite"]
         D_ACT["activities/<br/>classic-snack.json · …"]
         D_GAMES["games/ID/<br/>game.json + *.sprite"]
-        D_UX["needs.json · reactions.json · strings/<br/>scenes/ · props/ · screens/ · themes/ · icons/ · fonts/"]
+        D_UX["needs.json · reactions.json · strings/<br/>scenes/ · props/ · screens/ · looks/ · sounds/<br/>themes/ · icons/ · fonts/"]
     end
 
     subgraph CORE[":core — pure Kotlin, no Android"]
@@ -129,6 +130,7 @@ content/
   props/                     meal.sprite  syringe.sprite  poop.sprite  skull.sprite  z.sprite  …
   screens/                   classic-lcd.json   the pet's screen: resolution, number of colours, palette (§4.7)
   looks/                     classic-grey.json  classic-pea-green.json  …   tint and LCD effects over a screen (§4.7)
+  sounds/                    classic-call.json  classic-evolve.json  …   retro beeps as notes (§4.9)
   strings/                   en.json  …   all text shown to the player, keyed by id (§4.8)
   icons/                     UI icons as .sprite files
   fonts/                     pixel font glyph sheet
@@ -172,7 +174,10 @@ mobile/                the phone Activity and screens · optional home-screen wi
 - **Receivers are declared once, in `:shared`'s manifest.** Android merges a library's manifest into every app that uses it, so neither app declares receivers of its own. This includes `BootReceiver`, the boot entry point of §7, which reschedules the alarm after a restart.
 - **The dev panel lives in `:shared`'s `src/debug/` source set.** Release builds don't contain its code at all, rather than hiding it behind a runtime switch.
 - **`AppGraph` lives in `:shared`.** It loads the content and creates `PetSimulation` and `PetRepository`. Each app creates one `AppGraph` when its process starts; there is no dependency-injection framework.
-- **Both apps use the same `applicationId` and the same signing key.** The Data Layer only connects apps with a matching package name and signature, and Google Play requires it for a watch app with a phone app (21 §3.3, 25 §1.2). `namespace` may differ per module.
+- **The app is called Digital Pet, and both apps use `applicationId = "com.egelon.digitalpet"` and the same signing key.** The Data Layer only connects apps with a matching package name and signature, and Google Play requires it for a watch app with a phone app (21 §3.3, 25 §1.2). `namespace` may differ per module. The package name never changes once released.
+- **Any Wear OS watch, round or square**, on Wear OS 3 or later (`minSdk = 30`, 21 §2.4). The Galaxy Watch5 Pro is the reference device and must always work. Screen sizes and shapes are handled by the UI kit (§8.3, §8.5), and Compose previews cover a small round, a large round and a square watch.
+- **Sideloaded for now** (adb or Wi-Fi ADB, 22 §2), signed with our own release key. Google Play's rules (target SDK deadlines, permission declarations, the store listing) apply once we publish there.
+- **No backup.** Both apps set `android:allowBackup="false"` and exclude the save from device-to-device transfer, so a pet stays on the watch it lives on and is lost with it.
 - **The phone app ships together with `PetSync`** (§12, §14). Until sync exists there is no phone app, so the player never has two separate pets.
 
 ---
@@ -324,9 +329,9 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
 ```jsonc
 // content/reactions.json — how each engine event looks, sounds and feels
 {
-  "Called":  { "sound": "call",   "haptic": "attention", "scene": "classic:call" },   // what to offer: needs.json
-  "Evolved": { "sound": "evolve", "haptic": "confirm",   "scene": "classic:evolve" },
-  "Refused": { "sound": "refuse", "haptic": "reject",    "scene": "classic:refuse" }
+  "Called":  { "sound": "classic:call",   "haptic": "attention", "scene": "classic:call" },   // what to offer: needs.json
+  "Evolved": { "sound": "classic:evolve", "haptic": "confirm",   "scene": "classic:evolve" },
+  "Refused": { "sound": "classic:refuse", "haptic": "reject",    "scene": "classic:refuse" }
 }
 ```
 
@@ -437,6 +442,26 @@ Notification texts in `needs.json` are keys into `content/strings/` (§4.8). A t
 - **English (`en.json`) is complete.** The validator requires English text for every pet, activity, game and need. Other languages may be partial; a missing key falls back to English. The app uses the device language.
 - **The app's labels use `ui:` keys.** A test in `:shared` checks that every `ui:` key the code uses exists in `en.json`.
 - **Every character must exist in the pixel font** (§8.5, §11). Notifications are the exception: Wear OS draws them in the system font (§8.4).
+- **English only at launch.** The pixel font leaves room for more characters, so a language with accents or another alphabet is a strings file plus new glyphs.
+- **The one Android string resource** is the app's name in the launcher, "Digital Pet", because Android reads it from the manifest before any content loads.
+
+### 4.9 Sounds
+
+**Decision (2026-12-23).** Sounds are simple retro beeps described as data, played by a tiny synthesizer in `:shared`. They are original by construction, take a few hundred bytes, and hot-reload like other content.
+
+```jsonc
+// content/sounds/classic-call.json
+{
+  "id": "classic:call",
+  "wave": "square",                            // square or triangle
+  "notes": [ ["E6", 120], ["-", 60], ["E6", 120], ["C6", 240] ]   // [pitch or "-" for a rest, length in ms]
+}
+```
+
+- **The synthesizer** in `:shared` turns the notes into a short square or triangle wave and plays it with Android's audio output. It needs no audio files and no library.
+- **Off by default on the watch.** The watch speaker is for alerts (24 R2), so sound is a Settings switch that starts off. Haptics carry the feedback until it is switched on.
+- **Melodies are our own.** No tune is copied from the original toy (research/00-README §5).
+- The validator checks every pitch name and length, and that each sound named in `reactions.json` exists.
 
 ---
 
@@ -612,6 +637,9 @@ data class PetState(
     /* typed fields (first set seeded from spec 10 §2): stats, countdowns, calls, pending event, rng seed … */
     val vars: Map<String, Int> = emptyMap(),
     val lastProcessedEpochMs: Long,
+    val lifeId: String,                 // this life, for the player record (§7.4)
+    val parentLifeId: String? = null,   // the pet whose egg this one hatched from
+    val pausedAtEpochMs: Long? = null,  // non-null while paused (§7.5)
 )
 
 class PetSimulation(private val content: Content, private val catalog: Catalog) {
@@ -621,10 +649,13 @@ class PetSimulation(private val content: Content, private val catalog: Catalog) 
 }
 
 data class Now(val epochMs: Long, val utcOffsetMinutes: Int)   // the system clock, read by PetRepository (§7.1)
+
+@Serializable
+data class SaveFile(val pet: PetState, val record: PlayerRecord)  // one pet at a time, saved together with the player record
 ```
 
 The runtime is as in revision 2:
-- `PetRepository.refresh()` / `submit(Action)` is the only way to read or change the pet, with DataStore `updateData` serialising writers.
+- `PetRepository.refresh()` / `submit(Action)` is the only way to read or change the pet, with DataStore `updateData` serialising writers. **There is one pet at a time.** It is stored with the player record in one `SaveFile`, so both change in the same write.
 - Every entry point (Activity, Tile, Complication, alarm, boot) catches up, saves and schedules **one** wake-up from `nextEventAt`: an exact alarm when `SCHEDULE_EXACT_ALARM` is granted, else `setAndAllowWhileIdle` (23 §5.3, §7.3).
 - Nothing runs in the background (23 §7).
 - The engine's `PetEvent`s go to the **reaction player**, which looks them up in `reactions.json`.
@@ -662,15 +693,57 @@ sealed interface Action {
     data class Do(val activityId: String, ...) : Action          // care: menu, need bubble, notification button
     data class StartGame(val gameId: String, ...) : Action       // checks refuseIf; draws the game's seed from the pet's Rng
     data class FinishGame(val gameId: String, val result: GameResult, ...) : Action  // applies game.json rewards
-    data class NewEgg(...) : Action                              // after the confirm dialog; restarts from the ruleset's start
+    data class NewEgg(...) : Action                              // after the confirm dialog; starts a new life (§7.4)
+    data class Pause(...) : Action                               // from Settings → More, after a confirm (§7.5)
+    data class Resume(...) : Action                              // tap "Resume" on the paused home screen
     data class Debug(val change: DebugChange, ...) : Action      // dev panel only; refused in release builds
 }
 ```
 
 - **`StartGame` is an action** because it can be refused (a sick pet won't play) and because the game's random seed comes from the pet's `Rng`. That changes the saved seed and keeps games replayable. Quitting with Back sends nothing: no rewards and no costs (§8.6).
 - **`Debug` goes through `submit` like everything else**, so dev-panel edits catch up, save and reschedule the same way. `PetRepository` refuses it in release builds.
-- **Not actions:** tapping the pet for the status overlay, moving between screens, the Settings switches (they are app preferences, not pet state), and time-warp, which changes `Now` rather than the pet.
+- **Not actions:** tapping the pet for the status overlay, moving between screens, the Settings switches (they are app preferences, not pet state; Pause is the exception, because it changes the pet), and time-warp, which changes `Now` rather than the pet.
 - A new kind of action needs a change to this list and to the simulation, so it needs an architecture update. New care options are not new kinds: they are new activity files used through `Do`.
+
+### 7.4 The player record and the family tree
+
+**Decision (2026-12-23).** Alongside the pet, the save keeps a small `PlayerRecord` that outlives every pet. The first version shows little of it, but it is recorded from the first release, so no later migration has to invent the past.
+
+```kotlin
+@Serializable
+data class PlayerRecord(
+    val schemaVersion: Int,
+    val petsRaised: Int = 0,
+    val bestAgeDays: Int = 0,
+    val lives: List<Life> = emptyList(),      // one entry per pet, oldest first: the family tree
+)
+
+@Serializable
+data class Life(
+    val lifeId: String,
+    val parentLifeId: String?,                // null: the first of a new family
+    val generation: Int,                      // 1 for a new family, parent + 1 for a child
+    val rulesetId: String,
+    val stages: List<StageEntry>,             // each pet id it became, with the time it became it
+    val bornEpochMs: Long,
+    val endedEpochMs: Long? = null,           // null while alive
+    val ageDays: Int = 0,
+)
+```
+
+- **The record is updated from events.** A pure function in `:core`, `PlayerRecord.after(step)`, reads the `Hatched`, `Evolved` and `Died` events of each `Step`, and `PetRepository` saves the result in the same write as the pet. The record is tested on the JVM like the simulation.
+- **The family tree comes from eggs.** An old pet can lay an egg before it dies (spec 10 §3.5). Then **New egg** hatches that egg as its child: same family, `parentLifeId` set, generation + 1. Otherwise **New egg** starts a new family. The `NewEgg` action's UUID becomes the new `lifeId`, so no extra randomness is needed.
+- **Showing it** (a family tree screen, a list of past pets) is UI work for later. Everything it needs is already in the record.
+- The record is part of the save, so §9 applies: it has a schema version, new fields get defaults, and golden save fixtures include it.
+
+### 7.5 Pause
+
+**Decision (2026-12-23).** The pet can be paused, for a holiday or a busy week, but the option is buried in **Settings → More → Pause pet**, behind a confirm dialog. It isn't meant to be part of everyday play.
+
+- **`Pause` records the time** in `pausedAtEpochMs`. While paused, catch-up moves `lastProcessedEpochMs` forward without replaying any minutes, so needs, timers, age and evolution all stand still. There are no events, so no notifications and no buzzing; the 48-hour wake-up of §7.2 still runs and finds nothing to do.
+- **The home screen shows the pet asleep under a "Paused" banner** with one button, **Resume**. Tapping it sends `Resume`, and time runs again from that moment.
+- **The time of day is real.** A pet paused in the morning and resumed in the evening resumes in the evening: if it's past bedtime, it falls asleep straight away.
+- The player record notes nothing about pauses, and age counts only unpaused time.
 
 ---
 
@@ -704,7 +777,7 @@ flowchart TB
         direction TB
         HOME["Home<br/>pet LCD · activity ring · need bubble · pixel clock"]
         STATUS["Status pages<br/>hearts · weight · age · discipline"]
-        SETTINGS["Settings<br/>sound · haptics · screen look · large pixels · new egg"]
+        SETTINGS["Settings<br/>sound · haptics · screen look · large pixels · new egg<br/>More → Pause pet"]
         HOME --- STATUS --- SETTINGS
     end
     HOME -- "tap icon, group has one activity" --> DONE["Action applied in place<br/>scene + haptic"]
@@ -724,7 +797,7 @@ Back from any screen returns towards home; back on home leaves the app.
 
 ### 8.3 The home screen
 
-- **Layout.** The pet's LCD sits in the centre of the round screen. Up to eight activity icons sit on a ring around it, on the top and bottom arcs. The ring is **generated from content**: one icon per `menu.group` (§4.2), in `order`. If content defines more groups than fit, the last slot becomes "more" and opens a list.
+- **Layout.** The pet's LCD sits in the centre of the screen. On a round watch, up to eight activity icons sit on a ring around it, on the top and bottom arcs; on a square watch they sit in a row above and a row below it. The ring is **generated from content**: one icon per `menu.group` (§4.2), in `order`. If content defines more groups than fit, the last slot becomes "more" and opens a list.
 - **One tap acts.** If a group has one activity (Clean, Medicine), tapping its icon applies it at once. If it has several (Food → Meal or Snack), the tap opens a choice screen with one large pixel button per activity. Adding a third food therefore needs no UI change.
 - **Feedback comes from `reactions.json`.** Success plays the activity's scene with a `Confirm` haptic. A refusal plays the `Refused` scene with a `Reject` haptic. Sound is optional and off by default (the watch speaker is for alerts; 24 R2).
 - **Need bubble.** When the pet has an unmet need (`needs.json`, below), a pixel speech bubble with that need's icon appears next to it. Tapping the bubble runs the need's first quick action, or opens the choice screen if it lists several. Most care becomes a single tap on the thing the pet is asking for.
@@ -782,7 +855,7 @@ sequenceDiagram
 - **Games are not quick actions.** A need whose answer is a game uses `open`: tapping the notification opens the app on that screen.
 - **Retro look, within limits.** Wear OS draws notifications with system UI. We supply a pixel-art large icon (the pet's current LCD frame rendered to a bitmap) and a pixel-style small icon; the text uses the system font.
 - **Permissions.** `POST_NOTIFICATIONS` (Wear OS 4 / API 33 and later) and the exact-alarm permission are requested on a retro onboarding screen at first launch, explaining why. Without them the pet still works; reminders just come later or not at all.
-- **One device notifies.** Once `PetSync` exists (§12), only the device that simulates the pet posts call notifications.
+- **One device notifies.** Once `PetSync` exists (§12), only the watch, the device that simulates the pet, posts call notifications.
 - **Tile and complication** show the pet as glances and open the app on tap. If tile quick actions are wanted later, they can reuse `QuickActionReceiver`.
 
 ### 8.5 A retro UI kit instead of Material
@@ -795,7 +868,7 @@ Every screen is built from a small set of retro components in `:shared` (`ui/ret
 
 Material components are not used for visuals. On the watch, Wear Compose still provides navigation, the vertical pager, rotary scrolling and swipe-to-dismiss underneath; those containers live in `:wear`, and the kit itself uses only plain Compose (§3.1).
 
-- **One pixel grid for everything.** The theme sets `gridSize`, the number of logical pixels across the screen. Every component draws whole logical pixels with nearest-neighbour scaling, so icons, text and the LCD line up. With about 64 logical pixels across the Watch5 Pro's 450 px, a logical pixel is 7 px. A 12×12 icon with 1 px of padding is then 98 px, about 49 dp, which meets the 48 dp touch-target minimum (24 §2). The real dp width still has to be measured on the watch (20 §4). The phone uses the same grid with bigger pixels.
+- **One pixel grid for everything.** The theme sets `gridSize`, the target number of logical pixels across the screen. The kit adjusts it for each watch so that a logical pixel is a whole number of device pixels and an icon's touch target is at least 48 dp; watches of every size therefore get sharp pixels and targets big enough to tap. Every component draws whole logical pixels with nearest-neighbour scaling, so icons, text and the LCD line up. With about 64 logical pixels across the Watch5 Pro's 450 px, a logical pixel is 7 px. A 12×12 icon with 1 px of padding is then 98 px, about 49 dp, which meets the 48 dp touch-target minimum (24 §2). The real dp width still has to be measured on the watch (20 §4). The phone uses the same grid with bigger pixels.
 - **Restyling is data.** Icons are `.sprite` files in `content/icons/`, the font is a glyph sheet in `content/fonts/`, the UI palette and grid size are in `themes/*.json`, and the pet's screen and its looks are in `screens/` and `looks/` (§4.7). All of them hot-reload (§10).
 - **Text stays translatable.** Strings live in `content/strings/` (§4.8) and are drawn with the pixel font. The validator checks that every character used by every string exists in the font, so a missing glyph is a build error, not a blank square.
 - **Accessibility.** Every retro component sets Compose semantics (`contentDescription`, role, state), so TalkBack reads the pixel UI. A **"large pixels"** setting enlarges the grid, which stands in for the system font scale. **Reduce motion** stops idle animations.
@@ -826,7 +899,7 @@ sealed interface GameInput {
 | Risk when changing | Built-in protection |
 |---|---|
 | Behaviour changes by accident | Scenario tests and golden frames state the behaviour we want. An intended change updates them in the same commit, so reviewers see it; an accidental one fails CI. |
-| Old saves stop loading after a field change | `PetState` is decoded with `ignoreUnknownKeys = true`, `coerceInputValues = true` and default values. A schema change is a `Migration(fromVersion) { json -> json }` on the raw JSON tree. **Golden save fixtures** from every released schema version must load in CI. |
+| Old saves stop loading after a field change | The `SaveFile` (pet and player record, §7.4) is decoded with `ignoreUnknownKeys = true`, `coerceInputValues = true` and default values. A schema change is a `Migration(fromVersion) { json -> json }` on the raw JSON tree. **Golden save fixtures** from every released schema version must load in CI. |
 | A pet is renamed or removed | Ids are permanent. Renaming means adding the old id to the new pet's `"replaces"`. If a save names an id nobody replaces, the pet falls back to its ruleset's default for that stage and emits `Refused("missing-content")`. The validator fails the build if an id used by a save fixture disappears without a `replaces`. |
 | A variable is renamed or dropped | Variables are declared in the ruleset. Unknown saved variables are kept (they may belong to a newer version), and missing ones get their declared default. |
 | A typo in data | The validator reports file + JSON path + reason, for example `pets/forest-mossling/pet.json $.evolvesTo[1].when.of[0].name: unknown variable "gamesWom"`. It runs in `:core` tests and at debug app start-up. |
@@ -876,7 +949,7 @@ flowchart LR
 These **contract tests** in `:core` iterate over everything loaded, so a new pet, activity, game or rule is covered the moment it exists:
 
 - **Content:** unique ids; every referenced id exists (pets, sprites, poses, props, scenes, catalog code); every condition and effect names a known stat, variable or flag; every variable is declared; value ranges are sane; every file and folder is named after its id (§4).
-- **Needs and UI content:** every need's quick actions and `open` screen exist; every icon fits its slot on the pixel grid; every pet, activity, game and need has English text (§4.8); every character of every string exists in the pixel font.
+- **Needs and UI content:** every need's quick actions and `open` screen exist; every icon fits its slot on the pixel grid; every pet, activity, game and need has English text (§4.8); every sound parses and every sound a reaction names exists (§4.9); every character of every string exists in the pixel font.
 - **Evolution graph:** every pet is reachable from its ruleset's `start`, and every non-final pet has a fallback row (no dead ends). Unreachable rows, hidden behind an unconditional row, are flagged.
 - **Screens, sprites and scenes:** everything a ruleset reaches is drawn for the ruleset's screen, and every sprite uses only palette numbers that screen has (§4.7); sizes fit the screen and frame dimensions are consistent per pose; every scene track names one existing pose, prop or effect and stays inside the scene's length; a pose a scene needs but a pet lacks is a warning (it falls back to `idle`).
 - **Golden LCD frames:** every pet × pose, every pet × scene (a few sampled times each), the home view in each state, and every game's first frames are rendered to text snapshots. A diff appears in review when art or rendering changes.
@@ -894,7 +967,16 @@ Nothing is built for networking yet. Revision 2's seams remain:
 - one serialisable, versioned `PetState`;
 - a pure, shared engine.
 
-Watch ↔ phone sync is still one `PetSync` class over the Data Layer (25 §8), with the watch simulating and the phone projecting the snapshot. A `PeerLink` interface (send, receive, discover) is extracted only when a second transport (BLE, Wi-Fi LAN or a server) is actually built.
+Watch ↔ phone sync is still one `PetSync` class over the Data Layer (25 §8), with the watch simulating and the phone projecting the snapshot.
+
+**Decision (2026-12-23): the phone app can care for the pet, not only show it.**
+- **The watch is the only device that runs the pet.** A tap on the phone builds the same `Action` the watch would. `PetSync` sends it to the watch, and the watch applies it through `PetRepository.submit`. The phone never changes the pet itself.
+- **The phone shows the watch's latest snapshot.** After every change, the watch sends the new `SaveFile` to the phone, and the phone's screens draw from it.
+- **Offline phone actions wait.** If the watch can't be reached, the phone queues the action and sends it when the connection returns. `submit` catches up first and checks `refuseIf` against the state at that moment, so an action that no longer makes sense (feeding a pet that has since been fed) is refused, exactly as on the watch. The action's UUID stops a queued action from being applied twice.
+- **Games on the phone** run on the phone. Only `StartGame` and `FinishGame` cross to the watch, so the seed and the rewards still come from the watch's pet.
+- **Only the watch notifies** (§8.4), so the player gets one buzz, not two.
+
+A `PeerLink` interface (send, receive, discover) is extracted only when a second transport (BLE, Wi-Fi LAN or a server) is actually built.
 
 This revision adds two things that make networked features easier:
 - **Content identity.** Every pack and ruleset gets a content hash at load time. A future handshake exchanges `rulesetId + hash` and the list of pet ids, and both devices know at once whether they can run each other's pets.
@@ -919,6 +1001,7 @@ This revision adds two things that make networked features easier:
 | Add a mechanic | `MinuteRule` / `SchedulerCheck` + `Catalog` line + its id in a (copied) ruleset file | Yes, one class | Determinism checks; other modes untouched |
 | Add a game mode (easy, hardcore, an event) | Copy a ruleset file and edit it | No | All ruleset checks |
 | Change sounds, haptics or the scene for an event | `reactions.json` | No | — |
+| Add or change a sound | `content/sounds/<id>.json` | No | Validation, hot-reload |
 | Add or change a scene, or a prop | `content/scenes/<id>.json`, `content/props/*.sprite` | No | Pose checks, previews, golden frames for every pet |
 | Add a screen effect | `ScreenEffect` + `Catalog` line | Yes, one class | Usable in every scene |
 | Change the look | `themes/<id>.json` | No | Previews |
@@ -937,7 +1020,7 @@ This revision adds two things that make networked features easier:
 3. **`:shared` + `:wear`:** PetRepository, the **retro UI kit** (pixel grid, font, icons, LCD view), the home screen with its data-driven activity ring and need bubble, choice screens, generic game screen, reactions, **dev panel with time-warp and hot-reload**. Ship standalone.
 4. Alarm, `CallNotifier` with **quick-care buttons** and `QuickActionReceiver`, onboarding for the notification and alarm permissions; then tile and complication as retro bitmaps.
 5. New content, games and rulesets, each as data or one class.
-6. `PetSync` over the Data Layer together with `:mobile`, which shows the watch's pet. There is no phone app before this step, so the player never has two separate pets (§3.1).
+6. `PetSync` over the Data Layer together with `:mobile`, which shows the watch's pet and sends care actions to it (§12). There is no phone app before this step, so the player never has two separate pets (§3.1).
 7. Peer features (§12).
 
 ---
