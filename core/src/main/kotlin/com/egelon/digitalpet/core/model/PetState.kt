@@ -2,7 +2,7 @@ package com.egelon.digitalpet.core.model
 
 import kotlinx.serialization.Serializable
 
-const val PET_SCHEMA_VERSION = 1
+const val PET_SCHEMA_VERSION = 2
 const val METER_FULL = 15
 const val UNITS_PER_HEART = 4
 const val HEARTS = 4
@@ -12,8 +12,8 @@ enum class Stage { EGG, BABY, CHILD, TEEN, ADULT, DEAD }
 
 @Serializable
 data class PetParams(
-    val wakeHour: Int,
-    val sleepHour: Int,
+    val wakesLater: Int,
+    val sleepsEarlier: Int,
     val hungerInterval: Int,
     val happyInterval: Int,
     val sicknessTime: Int,
@@ -74,10 +74,14 @@ data class PetState(
     val parentLifeId: String? = null,
     val name: String = "",
     val pausedAtEpochMs: Long? = null,
+    val activePeriods: ActivePeriods = ActivePeriods(),
+    val lastMorningDay: Long = 0,
 ) {
     val isAlive: Boolean get() = stage != Stage.EGG && stage != Stage.DEAD
     val isAwake: Boolean get() = isAlive && !asleep
     val isBaby: Boolean get() = stage == Stage.BABY
+    val isNapping: Boolean get() = isBaby && napTimer == 0 && napLength > 0
+    val napIsOver: Boolean get() = isBaby && asleep && napTimer == 0 && napLength == 0
     val isPaused: Boolean get() = pausedAtEpochMs != null
     val isMisbehaving: Boolean get() = disciplineCall != 0
 }

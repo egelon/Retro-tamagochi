@@ -28,7 +28,7 @@
     "careCallWindow": 14,
     "babyCallWindow": 2,
     "disciplineCallWindow": 14,
-    "lightsWindow": 64,
+    "lightsWindow": 30,
     "maxPoops": 8,
     "poopInterval": 180,
     "babyPoopInterval": 25,

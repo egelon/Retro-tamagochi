@@ -38,15 +38,16 @@ class CallNotifier(private val graph: AppGraph) {
             notifications.cancel(ID)
             return false
         }
-        val key = calls.joinToString(prefix = pet.lifeId) { it.first }
+        val end = pet.activePeriods.endAfter(snapshot.now)?.let(graph.clock::systemTimeOf)
+        val key = calls.joinToString(prefix = "${pet.lifeId} $end ") { it.first }
         if (key == posted && !isCalling) return false
         val alerts = isCalling && graph.preferences().haptics
-        if (!post(pet, calls.map { it.second }, alerts)) return false
+        if (!post(pet, calls.map { it.second }, alerts, end)) return false
         posted = key
         return alerts
     }
 
-    private suspend fun post(pet: PetState, needs: List<NeedDef>, alerts: Boolean): Boolean {
+    private suspend fun post(pet: PetState, needs: List<NeedDef>, alerts: Boolean, endMs: Long?): Boolean {
         val game = graph.content()
         notifications.deleteNotificationChannel(SILENT_CHANNEL)
         notifications.createNotificationChannel(
@@ -65,6 +66,7 @@ class CallNotifier(private val graph: AppGraph) {
             .setContentIntent(open(needs.first().open))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setSilent(!alerts)
+        if (endMs != null) builder.setTimeoutAfter(maxOf(1, endMs - System.currentTimeMillis()))
         needs.flatMap { it.quickActions }.distinct().take(MAX_ACTIONS).forEach { activityId ->
             builder.addAction(0, game.text(activityId), QuickActionReceiver.intent(context, activityId))
         }

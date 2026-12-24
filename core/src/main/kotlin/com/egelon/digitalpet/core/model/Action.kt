@@ -35,6 +35,10 @@ sealed interface Action {
     data class Resume(override val uuid: String) : Action
 
     @Serializable
+    @SerialName("setActivePeriod")
+    data class SetActivePeriod(val days: DayKind, val period: ActivePeriod, override val uuid: String) : Action
+
+    @Serializable
     @SerialName("debug")
     data class Debug(val change: DebugChange, override val uuid: String) : Action
 }

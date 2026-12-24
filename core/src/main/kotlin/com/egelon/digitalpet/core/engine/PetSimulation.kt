@@ -10,6 +10,7 @@ import com.egelon.digitalpet.core.content.SceneRow
 import com.egelon.digitalpet.core.lang.Condition
 import com.egelon.digitalpet.core.lang.Interpreter
 import com.egelon.digitalpet.core.model.Action
+import com.egelon.digitalpet.core.model.ActivePeriods
 import com.egelon.digitalpet.core.model.DebugChange
 import com.egelon.digitalpet.core.model.EventName
 import com.egelon.digitalpet.core.model.HOUR_MS
@@ -93,6 +94,11 @@ class PetSimulation(val content: Content, private val catalog: Catalog = Catalog
         is Action.NewEgg -> Step(newLife(a, now, s.rulesetId, previous = s))
         is Action.Pause -> if (s.isPaused || s.stage == Stage.DEAD) refuse(s, ctx, "cannot-pause") else Step(s.copy(pausedAtEpochMs = now.epochMs))
         is Action.Resume -> Step(s.copy(pausedAtEpochMs = null))
+        is Action.SetActivePeriod -> if (a.period.isAllowed) {
+            Step(s.copy(activePeriods = s.activePeriods.with(a.days, a.period)))
+        } else {
+            refuse(s, ctx, "active-period")
+        }
         is Action.Debug -> debug(s, a.change, ctx)
         is Action.Do -> unavailable(s, ctx) ?: care(s, a.activityId, ctx)
         is Action.StartGame -> unavailable(s, ctx) ?: startGame(s, a.gameId, ctx)
@@ -171,6 +177,7 @@ class PetSimulation(val content: Content, private val catalog: Catalog = Catalog
             lifeId = a.uuid,
             parentLifeId = previous?.takeIf { it.laidEgg }?.lifeId,
             name = a.name,
+            activePeriods = previous?.activePeriods ?: ActivePeriods(),
         )
     }
 

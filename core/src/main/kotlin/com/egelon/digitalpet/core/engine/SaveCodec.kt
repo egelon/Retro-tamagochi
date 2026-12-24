@@ -24,9 +24,7 @@ class SaveCodec(private val content: Content, private val migrations: List<Migra
     fun decode(text: String): LoadedSave = decode(json.parseToJsonElement(text).jsonObject)
 
     fun decode(saved: JsonObject): LoadedSave {
-        val tree = migrations.sortedBy { it.fromVersion }.fold(saved) { tree, migration ->
-            if (versionOf(tree) == migration.fromVersion) migration.migrate(tree) else tree
-        }
+        val tree = migrated(saved, migrations)
         val save = json.decodeFromJsonElement(SaveFile.serializer(), tree)
         val pet = resolve(save.pet)
         val resolved = save.copy(
@@ -47,11 +45,16 @@ class SaveCodec(private val content: Content, private val migrations: List<Migra
         return state.copy(schemaVersion = PET_SCHEMA_VERSION, rulesetId = ruleset.id, species = pet.id)
     }
 
-    private fun versionOf(tree: JsonObject): Int =
-        tree["pet"]?.jsonObject?.get("schemaVersion")?.jsonPrimitive?.int ?: PET_SCHEMA_VERSION
-
     companion object {
-        val MIGRATIONS: List<Migration> = emptyList()
+        val MIGRATIONS: List<Migration> = listOf(HoursToDistances)
+
+        fun migrated(saved: JsonObject, migrations: List<Migration> = MIGRATIONS): JsonObject =
+            migrations.sortedBy { it.fromVersion }.fold(saved) { tree, migration ->
+                if (versionOf(tree) == migration.fromVersion) migration.migrate(tree) else tree
+            }
+
+        private fun versionOf(tree: JsonObject): Int =
+            tree["pet"]?.jsonObject?.get("schemaVersion")?.jsonPrimitive?.int ?: PET_SCHEMA_VERSION
 
         val json = Json {
             ignoreUnknownKeys = true

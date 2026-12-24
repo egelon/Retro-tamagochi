@@ -1,6 +1,9 @@
 package com.egelon.digitalpet.core.balance
 
 import com.egelon.digitalpet.core.TestContent
+import com.egelon.digitalpet.core.content.RulesetDef
+import com.egelon.digitalpet.core.model.ActivePeriod
+import com.egelon.digitalpet.core.model.ActivePeriods
 import com.egelon.digitalpet.core.model.EventName
 import com.egelon.digitalpet.core.model.Stage
 import com.egelon.digitalpet.core.scenarios.Scenario
@@ -27,11 +30,18 @@ private val owners = listOf(
 
 private class Outcome(val days: Double, val species: String, val callsPerDay: Double, val careMistakes: Int)
 
-private fun live(ruleset: String, owner: Owner, seed: Int): Outcome {
+private val weeks = listOf(
+    "shortest" to ActivePeriod(9 * 60, 17 * 60),
+    "default" to ActivePeriod.DEFAULT,
+    "longest" to ActivePeriod(6 * 60, 0),
+)
+
+private fun live(ruleset: String, period: ActivePeriod, owner: Owner, seed: Int): Outcome {
     lateinit var outcome: Outcome
     scenario("${owner.name} $seed", ruleset) {
         val random = Random(seed)
         start(at = "10:%02d".format(seed % 60))
+        keepHours(ActivePeriods(period, period))
         var minute = 0
         while (pet.stage != Stage.DEAD && minute < MAX_DAYS * MINUTES_PER_DAY) {
             wait(1.minutes)
@@ -44,9 +54,13 @@ private fun live(ruleset: String, owner: Owner, seed: Int): Outcome {
 }
 
 fun main() = TestContent.content.rulesets.values.forEach { ruleset ->
-    println("${ruleset.id}, starting from ${ruleset.start}, $LIVES lives per owner")
+    weeks.forEach { (name, period) -> report(ruleset, name, period) }
+}
+
+private fun report(ruleset: RulesetDef, name: String, period: ActivePeriod) {
+    println("${ruleset.id}, starting from ${ruleset.start}, $LIVES lives per owner, $name active period (${period.length / 60.0} hours)")
     owners.forEach { owner ->
-        val outcomes = (0 until LIVES).toList().parallelStream().map { live(ruleset.id, owner, it) }.toList()
+        val outcomes = (0 until LIVES).toList().parallelStream().map { live(ruleset.id, period, owner, it) }.toList()
         val lifespans = outcomes.map { it.days }.sorted()
         println("  ${owner.name}")
         println("    lifespan in days: min %.1f, median %.1f, max %.1f".format(lifespans.first(), lifespans[LIVES / 2], lifespans.last()))

@@ -4,8 +4,8 @@
   "stage": "BABY",
   "screen": "classic:lcd",
   "params": {
-    "wakeHour": 0,
-    "sleepHour": 24,
+    "wakesLater": 0,
+    "sleepsEarlier": 0,
     "hungerInterval": 3,
     "happyInterval": 4,
     "sicknessTime": 45,

@@ -6,6 +6,7 @@ import com.egelon.digitalpet.core.engine.PetSimulation
 import com.egelon.digitalpet.core.engine.SaveCodec
 import com.egelon.digitalpet.core.engine.after
 import com.egelon.digitalpet.core.model.Action
+import com.egelon.digitalpet.core.model.ActivePeriods
 import com.egelon.digitalpet.core.model.DAY_MS
 import com.egelon.digitalpet.core.model.EventName
 import com.egelon.digitalpet.core.model.Now
@@ -74,5 +75,16 @@ class SaveFixtures {
         val pet = tree.getValue("pet").jsonObject
         val old = JsonObject(tree + ("pet" to JsonObject(pet - "name" + ("nick" to JsonPrimitive("OLD")) + ("schemaVersion" to JsonPrimitive(0)))))
         assertEquals("OLD", SaveCodec(TestContent.content, listOf(rename)).decode(old.toString()).save.pet.name)
+    }
+
+    @Test
+    fun bedtimesBecomeDistances() {
+        fun load(name: String) = codec.decode(fixtures.first { it.path.endsWith("v1/$name.json") }.readText()).save
+        val paired = load("paired")
+        listOf(paired.pet, requireNotNull(paired.sync).basePet).forEach { pet ->
+            assertEquals(0 to 90, pet.params.wakesLater to pet.params.sleepsEarlier)
+            assertEquals(ActivePeriods(), pet.activePeriods)
+        }
+        assertEquals(0 to 0, load("egg").pet.params.let { it.wakesLater to it.sleepsEarlier })
     }
 }

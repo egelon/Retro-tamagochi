@@ -10,10 +10,13 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.IntRect
 import androidx.test.core.app.ApplicationProvider
 import com.egelon.digitalpet.core.model.Action
+import com.egelon.digitalpet.core.model.DayKind
 import com.egelon.digitalpet.core.model.DebugChange
 import com.egelon.digitalpet.shared.appGraph
 import com.egelon.digitalpet.shared.ui.Navigator
@@ -82,6 +85,8 @@ class PhoneScreensTest {
             "home" to Route.Home,
             "food" to Route.Choice("food"),
             "settings" to Route.Settings,
+            "active-period" to Route.ActiveHours,
+            "asleep-by" to Route.AsleepBy(DayKind.WEEKDAYS, 420),
             "status" to Route.Status,
         ).forEach { (name, route) ->
             navigator.home()
@@ -148,5 +153,23 @@ class PhoneScreensTest {
         hinge.value = null
         settle()
         assertEquals(Route.Settings, navigator.current)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h914dp-port-xhdpi")
+    fun `a cancelled time is forgotten`() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent { PhoneApp(model, hinge.value, navigator = navigator) }
+        settle()
+        repeat(2) {
+            navigator.open(Route.AwakeFrom(DayKind.WEEKDAYS))
+            settle()
+            compose.onNodeWithContentDescription("9am").assertExists()
+            compose.onNodeWithContentDescription("Earlier").performClick()
+            settle()
+            compose.onNodeWithContentDescription("8:30am").assertExists()
+            navigator.back()
+            settle()
+        }
     }
 }

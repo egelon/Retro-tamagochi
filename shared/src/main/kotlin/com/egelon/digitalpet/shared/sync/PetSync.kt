@@ -30,6 +30,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 
 sealed interface SyncNotice {
     data class UpdateNeeded(val here: Boolean) : SyncNotice
@@ -171,7 +173,13 @@ class PetSync(private val graph: AppGraph) {
         }.toByteArray()
 
         internal fun unzip(input: InputStream): SyncPacket =
-            SaveCodec.json.decodeFromString(SyncPacket.serializer(), GZIPInputStream(input).readBytes().decodeToString())
+            SaveCodec.json.decodeFromJsonElement(
+                SyncPacket.serializer(),
+                upToDate(SaveCodec.json.parseToJsonElement(GZIPInputStream(input).readBytes().decodeToString()).jsonObject),
+            )
+
+        private fun upToDate(packet: JsonObject): JsonObject =
+            (packet["save"] as? JsonObject)?.let { JsonObject(packet + ("save" to SaveCodec.migrated(it))) } ?: packet
 
         internal fun unzip(bytes: ByteArray): SyncPacket = unzip(ByteArrayInputStream(bytes))
     }

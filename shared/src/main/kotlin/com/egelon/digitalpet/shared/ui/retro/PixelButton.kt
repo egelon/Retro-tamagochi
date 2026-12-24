@@ -25,6 +25,7 @@ fun PixelButton(
     modifier: Modifier = Modifier,
     icon: String? = null,
     value: String? = null,
+    showsLabel: Boolean = true,
     onClick: () -> Unit,
 ) {
     val kit = LocalRetro.current
@@ -41,11 +42,11 @@ fun PixelButton(
                 contentDescription = label
                 if (value != null) stateDescription = value
             }
-            .padding(horizontal = pixels(4), vertical = pixels(2)),
+            .padding(horizontal = pixels(if (showsLabel) 4 else 2), vertical = pixels(2)),
         horizontalArrangement = Arrangement.spacedBy(pixels(3), Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) PixelIcon(icon, null)
-        PixelText(if (value == null) label else "$label\n$value", Modifier.weight(1f, fill = false).clearAndSetSemantics {})
+        if (showsLabel) PixelText(if (value == null) label else "$label\n$value", Modifier.weight(1f, fill = false).clearAndSetSemantics {})
     }
 }

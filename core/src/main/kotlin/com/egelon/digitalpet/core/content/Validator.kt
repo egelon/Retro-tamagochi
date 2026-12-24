@@ -94,8 +94,12 @@ class Validator(private val content: Content, private val catalog: Catalog = Cat
         val params = def.params
         fun range(name: String, value: Int, allowed: IntRange) =
             check(value in allowed, file, "$.params.$name") { "must be between ${allowed.first} and ${allowed.last}" }
-        range("wakeHour", params.wakeHour, 0..24)
-        range("sleepHour", params.sleepHour, 0..24)
+        range("wakesLater", params.wakesLater, 0..MOST_ASLEEP)
+        range("sleepsEarlier", params.sleepsEarlier, 0..MOST_ASLEEP - params.wakesLater.coerceIn(0, MOST_ASLEEP))
+        val lightsWindow = content.rulesets.values.maxOfOrNull { it.globals.lightsWindow } ?: 0
+        check(def.stage == Stage.EGG || def.stage == Stage.BABY || params.sleepsEarlier >= lightsWindow, file, "$.params.sleepsEarlier") {
+            "must be at least the $lightsWindow minutes of \"lightsWindow\""
+        }
         range("hungerInterval", params.hungerInterval, 1..1440)
         range("happyInterval", params.happyInterval, 1..1440)
         range("sicknessTime", params.sicknessTime, 1..9999)
@@ -459,6 +463,7 @@ class Validator(private val content: Content, private val catalog: Catalog = Cat
 
     companion object {
         const val ICON_SLOT = 12
+        const val MOST_ASLEEP = 240
         val OPENABLE = setOf(CareGroup.GAMES)
         private val NAME = Regex("[A-Z]{3}")
         private val COLOR = Regex("#[0-9a-fA-F]{6}")

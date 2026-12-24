@@ -31,7 +31,7 @@ class ReactionPlayer(private val graph: AppGraph) {
         val events = shownEvents(outcome)
         val scenes = listOfNotNull(actionScene(game, outcome)) + events.mapNotNull { eventScene(game, it) }
         if (scenes.isNotEmpty()) plays.emit(SceneBatch(scenes, interrupts = outcome.action != null))
-        if (silent || isQuiet()) return
+        if (silent || isQuiet() || !mayBeHeard(outcome)) return
         val reactions = events.mapNotNull { game.content.reactions[it.name] }
         val preferences = graph.preferences()
         val haptic = reactions.lastOrNull { it.haptic != null }?.haptic ?: Haptic.CONFIRM.takeIf { cared(outcome) }
@@ -43,6 +43,7 @@ class ReactionPlayer(private val graph: AppGraph) {
     }
 
     suspend fun isCall(outcome: Outcome): Boolean {
+        if (!mayBeHeard(outcome)) return false
         val reactions = graph.content().content.reactions
         return outcome.step.events.any { reactions[it.name]?.haptic == Haptic.ATTENTION }
     }
@@ -56,6 +57,9 @@ class ReactionPlayer(private val graph: AppGraph) {
         NotificationManager.INTERRUPTION_FILTER_ALL, NotificationManager.INTERRUPTION_FILTER_UNKNOWN -> false
         else -> true
     }
+
+    private fun mayBeHeard(outcome: Outcome): Boolean =
+        outcome.action != null || outcome.step.state.activePeriods.contains(outcome.now)
 
     private fun cared(outcome: Outcome): Boolean = outcome.action is Action.Do && outcome.step.refusal == null
 

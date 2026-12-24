@@ -98,6 +98,29 @@ class WakeUpTest {
         assertEquals(listOf("Hungry!"), texts)
     }
 
+    @Test
+    fun `a call missed in the evening stays silent at night`() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        raise("hunger" to 1, "hungerTimer" to 5)
+        clock.time += NIGHT_MS
+        CallAlarmReceiver().onReceive(app, Intent())
+        Thread.sleep(SETTLE_MS)
+        assertEquals(emptyList<String>(), texts)
+        wakeUp()
+        assertEquals(1, texts.size)
+        assertTrue(alerts())
+    }
+
+    @Test
+    fun `a call goes away at the end of the period`() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        raise("hunger" to 1, "hungerTimer" to 5)
+        wakeUp()
+        val posted = app.getSystemService(NotificationManager::class.java).activeNotifications.single().notification
+        val end = System.currentTimeMillis() + posted.timeoutAfter
+        assertEquals(NOON_MS + ACTIVE_AFTERNOON_MS, end.toDouble(), 10_000.0)
+    }
+
     private fun alerts(): Boolean {
         val manager = app.getSystemService(NotificationManager::class.java)
         val notification = manager.activeNotifications.single().notification
@@ -108,9 +131,12 @@ class WakeUpTest {
 }
 
 private const val SETTLE_MS = 1_500L
+private const val NOON_MS = 1_800_014_400_000
+private const val NIGHT_MS = 11 * 3_600_000L
+private const val ACTIVE_AFTERNOON_MS = 37_800_000.0
 
 private class MovingClock : PetClock {
-    var time = 1_800_014_400_000
+    var time = NOON_MS
     override val isSystem = true
     override fun now() = Now(time, 0)
     override fun systemTimeOf(epochMs: Long): Long = epochMs

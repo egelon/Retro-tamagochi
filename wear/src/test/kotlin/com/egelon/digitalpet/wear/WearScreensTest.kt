@@ -15,6 +15,9 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.egelon.digitalpet.core.model.Action
+import com.egelon.digitalpet.core.model.ActivePeriod
+import com.egelon.digitalpet.core.model.ActivePeriods
+import com.egelon.digitalpet.core.model.DayKind
 import com.egelon.digitalpet.core.model.DebugChange
 import com.egelon.digitalpet.core.model.Stage
 import com.egelon.digitalpet.shared.HomeLayoutKind
@@ -108,6 +111,10 @@ class WearScreensTest {
         settle()
         shoot("$prefix-settings")
         navigator.home()
+        navigator.open(Route.AwakeFrom(DayKind.WEEKEND))
+        settle()
+        shoot("$prefix-awake-from")
+        navigator.home()
         navigator.open(Route.ConfirmNewEgg)
         settle()
         shoot("$prefix-new-egg")
@@ -178,6 +185,37 @@ class WearScreensTest {
         navigator.open(Route.PickName)
         settle()
         shoot("watch5-names")
+    }
+
+    @Test
+    fun `the weekend gets its own hours`() {
+        show()
+        navigator.open(Route.Settings)
+        navigator.open(Route.ActiveHours)
+        settle()
+        shoot("watch5-active-period")
+        tap("Weekend")
+        repeat(3) { tap("Later") }
+        shoot("watch5-weekend-from")
+        tap("Ok")
+        repeat(2) { tap("Later") }
+        shoot("watch5-weekend-to")
+        navigator.back()
+        settle()
+        assertEquals(ActivePeriods(), graph.repository.snapshot.value?.pet?.activePeriods)
+        tap("Ok")
+        repeat(3) { tap("Later") }
+        tap("Ok")
+        val weekend = ActivePeriod(10 * 60 + 30, 90)
+        settleUntil { graph.repository.snapshot.value?.pet?.activePeriods == ActivePeriods(weekend = weekend) }
+        assertEquals(Route.ActiveHours, navigator.current)
+        settle()
+        shoot("watch5-active-period-changed")
+    }
+
+    private fun tap(label: String) {
+        compose.onNode(hasContentDescription(label) and hasClickAction()).performClick()
+        settle()
     }
 
     @Test

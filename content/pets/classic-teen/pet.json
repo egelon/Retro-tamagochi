@@ -4,8 +4,8 @@
   "stage": "TEEN",
   "screen": "classic:lcd",
   "params": {
-    "wakeHour": 9,
-    "sleepHour": 21,
+    "wakesLater": 0,
+    "sleepsEarlier": 90,
     "hungerInterval": 75,
     "happyInterval": 85,
     "sicknessTime": 1656,

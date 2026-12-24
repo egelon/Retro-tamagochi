@@ -3,6 +3,9 @@ package com.egelon.digitalpet.shared.ui
 import com.egelon.digitalpet.core.content.CareGroup
 import com.egelon.digitalpet.core.content.CareItem
 import com.egelon.digitalpet.core.content.NeedDef
+import com.egelon.digitalpet.core.model.ActivePeriod
+import com.egelon.digitalpet.core.model.ActivePeriods
+import com.egelon.digitalpet.core.model.DayKind
 import com.egelon.digitalpet.core.model.PetState
 import com.egelon.digitalpet.core.model.Stage
 import com.egelon.digitalpet.shared.HomeLayoutKind
@@ -47,7 +50,7 @@ class PetMenu(private val model: PetViewModel, private val navigator: Navigator)
         return ui.game.content.activities[activity]?.menu?.group
     }
 
-    fun settings(ui: PetUi): List<PixelRow> {
+    fun settings(ui: PetUi, hours: (ActivePeriod) -> String): List<PixelRow> {
         val game = ui.game
         val preferences = ui.preferences
         val layout = when (preferences.homeLayout) {
@@ -66,6 +69,9 @@ class PetMenu(private val model: PetViewModel, private val navigator: Navigator)
                     model.change { it.copy(callsDeclined = false) }
                 }
             },
+            PixelRow(game.text("ui:active-period"), value = hours(periods(ui).on(ui.snapshot.now))) {
+                navigator.open(Route.ActiveHours)
+            },
             PixelRow(game.text("ui:sound"), value = onOff(ui, ui.soundOn)) {
                 model.change { it.copy(sound = !ui.soundOn) }
             },
@@ -80,6 +86,16 @@ class PetMenu(private val model: PetViewModel, private val navigator: Navigator)
             PixelRow(game.text("ui:more")) { navigator.open(Route.More) },
         )
     }
+
+    fun activeHours(ui: PetUi, hours: (ActivePeriod) -> String): List<PixelRow> = DayKind.entries.map { days ->
+        val label = when (days) {
+            DayKind.WEEKDAYS -> "ui:weekdays"
+            DayKind.WEEKEND -> "ui:weekend"
+        }
+        PixelRow(ui.game.text(label), value = hours(periods(ui)[days])) { navigator.open(Route.AwakeFrom(days)) }
+    }
+
+    fun periods(ui: PetUi): ActivePeriods = ui.snapshot.pet?.activePeriods ?: ActivePeriods()
 
     fun looks(ui: PetUi): List<PixelRow> = ui.game.content.looks.keys.map { id ->
         PixelRow(ui.game.text(id), "check".takeIf { id == look(ui) }) {

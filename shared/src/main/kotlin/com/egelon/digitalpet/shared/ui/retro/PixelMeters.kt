@@ -64,14 +64,19 @@ fun PixelBlocks(full: Int, total: Int, label: String, modifier: Modifier = Modif
 
 @Composable
 fun PixelClock(now: Now, modifier: Modifier = Modifier, color: Color = LocalRetro.current.colors.text) {
-    val context = LocalContext.current
-    val configuration = LocalConfiguration.current
-    val fullDay = remember(configuration) { android.text.format.DateFormat.is24HourFormat(context) }
-    PixelText(clockText(now, fullDay), modifier, color)
+    PixelText(clockText(now, isFullDay()), modifier, color)
 }
 
-fun clockText(now: Now, fullDay: Boolean): String {
-    val minutes = minuteOfDay(now.epochMs, now.utcOffsetMinutes)
+@Composable
+fun isFullDay(): Boolean {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    return remember(configuration) { android.text.format.DateFormat.is24HourFormat(context) }
+}
+
+fun clockText(now: Now, fullDay: Boolean): String = timeText(minuteOfDay(now.epochMs, now.utcOffsetMinutes), fullDay)
+
+fun timeText(minutes: Int, fullDay: Boolean): String {
     val hour = minutes / MINUTES_PER_HOUR
     val shown = if (fullDay) hour else (hour + HOURS_PER_HALF_DAY - 1) % HOURS_PER_HALF_DAY + 1
     return "%02d:%02d".format(java.util.Locale.ROOT, shown, minutes % MINUTES_PER_HOUR)

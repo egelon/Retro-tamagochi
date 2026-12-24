@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import com.egelon.digitalpet.core.model.DayKind
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -32,6 +33,15 @@ sealed interface Route {
 
     @Serializable
     data object Settings : Route
+
+    @Serializable
+    data object ActiveHours : Route
+
+    @Serializable
+    data class AwakeFrom(val days: DayKind) : Route
+
+    @Serializable
+    data class AsleepBy(val days: DayKind, val from: Int) : Route
 
     @Serializable
     data object Looks : Route

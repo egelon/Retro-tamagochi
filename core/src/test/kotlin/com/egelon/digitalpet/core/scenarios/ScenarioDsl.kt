@@ -8,7 +8,9 @@ import com.egelon.digitalpet.core.engine.RuleCtx
 import com.egelon.digitalpet.core.catalog.Catalog
 import com.egelon.digitalpet.core.content.Content
 import com.egelon.digitalpet.core.model.Action
+import com.egelon.digitalpet.core.model.ActivePeriods
 import com.egelon.digitalpet.core.model.DAY_MS
+import com.egelon.digitalpet.core.model.DayKind
 import com.egelon.digitalpet.core.model.EventName
 import com.egelon.digitalpet.core.model.GameResult
 import com.egelon.digitalpet.core.model.MINUTE_MS
@@ -39,9 +41,11 @@ class Scenario(private val name: String, private val ruleset: String) {
 
     val now: Now get() = Now(nowMs, 0)
 
-    fun start(species: String = "classic:egg", at: String = "10:00", change: PetState.() -> PetState = { this }) {
+    fun keepHours(hours: ActivePeriods) = DayKind.entries.forEach { submit(Action.SetActivePeriod(it, hours[it], uuid())) }
+
+    fun start(species: String = "classic:egg", at: String = "10:00", day: Int = 0, change: PetState.() -> PetState = { this }) {
         val (hour, minute) = at.split(':').map(String::toInt)
-        nowMs = 20_000 * DAY_MS + (hour * 60 + minute) * MINUTE_MS
+        nowMs = (20_000 + day) * DAY_MS + (hour * 60 + minute) * MINUTE_MS
         val step = simulation.start(Action.NewEgg("PIP", uuid()), now, ruleset)
         record = record.after(step)
         val egg = step.state

@@ -4,7 +4,8 @@
       "type": "all",
       "of": [
         { "type": "flag", "name": "asleep", "is": true },
-        { "type": "flag", "name": "lightsOn", "is": true }
+        { "type": "flag", "name": "lightsOn", "is": true },
+        { "type": "not", "of": { "type": "stage", "stage": "BABY" } }
       ]
     },
     "icon": "light",

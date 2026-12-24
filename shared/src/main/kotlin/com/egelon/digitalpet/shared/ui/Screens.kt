@@ -26,9 +26,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.egelon.digitalpet.core.model.HEARTS
+import com.egelon.digitalpet.core.model.ActivePeriod
 import com.egelon.digitalpet.core.model.PetState
 import com.egelon.digitalpet.core.model.Stage
 import com.egelon.digitalpet.core.model.heartsOf
+import com.egelon.digitalpet.shared.GameContent
 import com.egelon.digitalpet.shared.appGraph
 import com.egelon.digitalpet.shared.sync.SyncNotice
 import com.egelon.digitalpet.shared.ui.retro.LocalRetro
@@ -37,8 +39,11 @@ import com.egelon.digitalpet.shared.ui.retro.PixelDialog
 import com.egelon.digitalpet.shared.ui.retro.PixelHearts
 import com.egelon.digitalpet.shared.ui.retro.PixelList
 import com.egelon.digitalpet.shared.ui.retro.PixelRow
+import com.egelon.digitalpet.shared.ui.retro.PixelStepper
 import com.egelon.digitalpet.shared.ui.retro.PixelText
+import com.egelon.digitalpet.shared.ui.retro.isFullDay
 import com.egelon.digitalpet.shared.ui.retro.pixels
+import com.egelon.digitalpet.shared.ui.retro.timeText
 
 private val NO_PADDING = PaddingValues(0.dp)
 
@@ -62,7 +67,25 @@ fun MenuScreen(
         Route.Care -> show(menu.rows(ui), game.text("ui:care"))
         is Route.Choice -> show(menu.choices(ui, route.group), game.text("group:${route.group}"))
         is Route.Answers -> show(menu.answers(ui, route.need), game.text("need:${route.need}"))
-        Route.Settings -> show(menu.settings(ui), game.text("ui:settings"))
+        Route.Settings -> show(menu.settings(ui, hoursFormat(game)), game.text("ui:settings"))
+        Route.ActiveHours -> show(menu.activeHours(ui, hoursFormat(game)), game.text("ui:active-period"))
+        is Route.AwakeFrom -> {
+            val start = menu.periods(ui)[route.days]
+            var from by rememberSaveable { mutableIntStateOf(start.from) }
+            TimeStep(game, "ui:awake-from", from, modifier, onMove = { from = start.startingAt(from + it).from }) {
+                navigator.open(Route.AsleepBy(route.days, from))
+            }
+        }
+        is Route.AsleepBy -> {
+            val start = menu.periods(ui)[route.days].startingAt(route.from)
+            var to by rememberSaveable { mutableIntStateOf(start.to) }
+            val period = ActivePeriod(route.from, to)
+            TimeStep(game, "ui:asleep-by", to, modifier, onMove = { to = period.lengthenedBy(it).to }) {
+                navigator.back()
+                navigator.back()
+                model.setActivePeriod(route.days, period)
+            }
+        }
         Route.Looks -> show(menu.looks(ui), game.text("ui:screen-look"))
         Route.More -> show(menu.more(ui).filter { menu.canPause(ui.snapshot.pet) }, game.text("ui:more"))
         Route.PickName -> show(menu.names(ui), game.text("ui:pick-name"))
@@ -81,6 +104,37 @@ fun MenuScreen(
         Route.Home, Route.Status, is Route.Play -> Unit
     }
 }
+
+@Composable
+private fun TimeStep(game: GameContent, title: String, minute: Int, modifier: Modifier, onMove: (Int) -> Unit, onAccept: () -> Unit) =
+    PixelStepper(
+        title = game.text(title),
+        value = timeFormat(game)(minute),
+        less = game.text("ui:earlier"),
+        more = game.text("ui:later"),
+        accept = game.text("ui:ok"),
+        modifier = modifier,
+        onLess = { onMove(-ActivePeriod.STEP) },
+        onMore = { onMove(ActivePeriod.STEP) },
+        onAccept = onAccept,
+    )
+
+@Composable
+private fun timeFormat(game: GameContent): (Int) -> String {
+    val fullDay = isFullDay()
+    return { minute ->
+        val time = timeText(minute, fullDay)
+        if (fullDay) time else time.removePrefix("0").removeSuffix(":00") + game.text(if (minute < NOON) "ui:am" else "ui:pm")
+    }
+}
+
+@Composable
+private fun hoursFormat(game: GameContent): (ActivePeriod) -> String {
+    val time = timeFormat(game)
+    return { "${time(it.from)}-${time(it.to)}" }
+}
+
+private const val NOON = 12 * 60
 
 @Composable
 private fun Confirm(

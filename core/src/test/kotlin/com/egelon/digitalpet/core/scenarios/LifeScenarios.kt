@@ -49,11 +49,11 @@ class LifeScenarios {
     }
 
     @Test
-    fun lightsLeftOn() = scenario("lights left on for 64 minutes are a care mistake") {
+    fun lightsLeftOn() = scenario("lights left on for 30 minutes are a care mistake") {
         start(species = "classic:child", at = "19:59") { full() }
         wait(1.minutes)
         expect("asleep") { it.asleep && it.careMistakes == 0 }
-        wait(63.minutes)
+        wait(29.minutes)
         expect("not yet") { it.careMistakes == 0 }
         wait(1.minutes)
         expect("one mistake") { it.careMistakes == 1 }
@@ -159,12 +159,12 @@ class LifeScenarios {
     fun oldAge() = scenario("intervals shrink at each wake-up in old age") {
         start(species = "classic:adult", at = "21:59") { full().copy(evolutionTimer = 0) }
         val seen = mutableListOf<Pair<Int, Int>>()
-        repeat(3) {
+        repeat(3) { night ->
             wait(1.minutes)
             act("classic:lights-off")
             wait(11.hours)
             seen += pet.params.hungerInterval to pet.params.happyInterval
-            pet.let { start(species = "classic:adult", at = "21:59") { it.copy(lastProcessedEpochMs = lastProcessedEpochMs, hunger = 15, happy = 15, neglect = 0) } }
+            pet.let { start(species = "classic:adult", at = "21:59", day = night + 1) { it.copy(lastProcessedEpochMs = lastProcessedEpochMs, hunger = 15, happy = 15, neglect = 0) } }
         }
         assertEquals(listOf(61 to 69, 46 to 52, 35 to 39), seen)
     }

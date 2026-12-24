@@ -72,6 +72,7 @@ private fun Panes(layout: PhoneLayout, ui: PetUi, model: PetViewModel, navigator
     val route = navigator.current
     val content: @Composable () -> Unit = {
         holder.SaveableStateProvider(route.toString()) { RoutePane(route, ui, model, navigator, layout) }
+        DisposableEffect(route) { onDispose { if (route !in navigator.routes) holder.removeState(route.toString()) } }
     }
     val pet: @Composable () -> Unit = { PetPane(ui, model, navigator, isPetHere = route !is Route.Play) }
     when (layout) {

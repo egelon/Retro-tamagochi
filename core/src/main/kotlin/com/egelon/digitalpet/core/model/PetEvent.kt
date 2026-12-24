@@ -3,7 +3,7 @@ package com.egelon.digitalpet.core.model
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class EventName { Hatched, Called, Slept, Pooped, Evolved, LaidEgg, Died, Refused }
+enum class EventName { Hatched, Called, Slept, Woke, Pooped, Evolved, LaidEgg, Died, Refused }
 
 @Serializable
 data class PetEvent(

@@ -15,6 +15,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.egelon.digitalpet.core.catalog.GameInput
 import com.egelon.digitalpet.core.catalog.MiniGame
 import com.egelon.digitalpet.core.model.Action
+import com.egelon.digitalpet.core.model.ActivePeriod
+import com.egelon.digitalpet.core.model.DayKind
 import com.egelon.digitalpet.core.model.Now
 import com.egelon.digitalpet.core.model.Stage
 import com.egelon.digitalpet.shared.AppGraph
@@ -109,6 +111,8 @@ class PetViewModel(private val graph: AppGraph) : ViewModel() {
     fun pause() = submit(Action.Pause(newId()))
 
     fun resume() = submit(Action.Resume(newId()))
+
+    fun setActivePeriod(days: DayKind, period: ActivePeriod) = submit(Action.SetActivePeriod(days, period, newId()))
 
     fun greet() {
         val species = graph.repository.snapshot.value?.pet?.species ?: return

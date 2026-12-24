@@ -4,8 +4,8 @@
   "stage": "ADULT",
   "screen": "classic:lcd",
   "params": {
-    "wakeHour": 9,
-    "sleepHour": 22,
+    "wakesLater": 0,
+    "sleepsEarlier": 30,
     "hungerInterval": 81,
     "happyInterval": 91,
     "sicknessTime": 3900,

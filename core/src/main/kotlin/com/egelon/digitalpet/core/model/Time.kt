@@ -16,4 +16,7 @@ fun floorToMinute(epochMs: Long): Long = Math.floorDiv(epochMs, MINUTE_MS) * MIN
 fun minuteOfDay(epochMs: Long, utcOffsetMinutes: Int): Int =
     Math.floorMod(Math.floorDiv(epochMs, MINUTE_MS) + utcOffsetMinutes, 24L * 60L).toInt()
 
+fun localDay(epochMs: Long, utcOffsetMinutes: Int): Long =
+    Math.floorDiv(Math.floorDiv(epochMs, MINUTE_MS) + utcOffsetMinutes, 24L * 60L)
+
 fun hourOfDay(epochMs: Long, utcOffsetMinutes: Int): Int = minuteOfDay(epochMs, utcOffsetMinutes) / 60

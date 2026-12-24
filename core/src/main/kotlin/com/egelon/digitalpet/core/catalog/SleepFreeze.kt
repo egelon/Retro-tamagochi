@@ -8,7 +8,7 @@ object SleepFreeze : MinuteRule {
 
     override fun onMinute(s: PetState, ctx: RuleCtx): RuleResult = when {
         !s.asleep -> RuleResult.Continue(s)
-        s.isBaby -> RuleResult.Stop(s.copy(napLength = maxOf(0, s.napLength - 1)))
+        s.isNapping && ctx.isActive(s) -> RuleResult.Stop(s.copy(napLength = s.napLength - 1))
         else -> RuleResult.Stop(s.copy(lightsCounter = minOf(ctx.globals.lightsWindow, s.lightsCounter + 1)))
     }
 }

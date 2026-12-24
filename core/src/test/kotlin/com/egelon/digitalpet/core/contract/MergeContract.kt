@@ -8,7 +8,9 @@ import com.egelon.digitalpet.core.engine.SyncDecision
 import com.egelon.digitalpet.core.engine.SyncPacket
 import com.egelon.digitalpet.core.engine.after
 import com.egelon.digitalpet.core.model.Action
+import com.egelon.digitalpet.core.model.ActivePeriod
 import com.egelon.digitalpet.core.model.DAY_MS
+import com.egelon.digitalpet.core.model.DayKind
 import com.egelon.digitalpet.core.model.Ending
 import com.egelon.digitalpet.core.model.GameResult
 import com.egelon.digitalpet.core.model.HOUR_MS
@@ -35,7 +37,7 @@ class MergeContract {
 
     private fun randomActions(random: Random, device: String, count: Int, fromMs: Long, toMs: Long) = List(count) { index ->
         val uuid = "$device-$fromMs-$index"
-        val action = when (random.nextInt(8)) {
+        val action = when (random.nextInt(9)) {
             0 -> Action.Do("classic:snack", uuid)
             1 -> Action.Do("classic:flush", uuid)
             2 -> Action.Do("classic:medicine", uuid)
@@ -43,6 +45,11 @@ class MergeContract {
             4 -> Action.FinishGame("classic:left-right", GameResult(random.nextInt(6)), uuid)
             5 -> Action.StartGame("classic:left-right", uuid)
             6 -> if (random.nextInt(6) == 0) Action.NewEgg("ZED", uuid) else Action.Do("classic:discipline", uuid)
+            7 -> Action.SetActivePeriod(
+                DayKind.entries.random(random),
+                ActivePeriod.DEFAULT.startingAt(random.nextInt(48) * ActivePeriod.STEP),
+                uuid,
+            )
             else -> Action.Do("classic:meal", uuid)
         }
         LoggedAction(action, Now(random.nextLong(fromMs, toMs), 60), device)
