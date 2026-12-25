@@ -17,11 +17,10 @@ object Happy : SchedulerCheck {
             val calling = reloaded.copy(happy = 0, careCall = careCallStart(s, ctx))
             return Step(calling, listOf(ctx.event(EventName.Called, calling, reason = "happy")))
         }
-        return Step(
-            reloaded.copy(
-                happy = s.happy - UNITS_PER_HEART,
-                disciplineCountdown = maxOf(0, s.disciplineCountdown - 1),
-            ),
+        val drained = reloaded.copy(
+            happy = s.happy - UNITS_PER_HEART,
+            disciplineCountdown = maxOf(0, s.disciplineCountdown - 1),
         )
+        return Step(drained, listOfNotNull(ctx.event(EventName.Called, drained, reason = "happy").takeIf { drained.happy == 0 }))
     }
 }

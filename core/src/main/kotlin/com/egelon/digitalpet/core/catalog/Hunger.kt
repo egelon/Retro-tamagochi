@@ -17,11 +17,10 @@ object Hunger : SchedulerCheck {
             val calling = reloaded.copy(hunger = 0, careCall = careCallStart(s, ctx))
             return Step(calling, listOf(ctx.event(EventName.Called, calling, reason = "hunger")))
         }
-        return Step(
-            reloaded.copy(
-                hunger = s.hunger - UNITS_PER_HEART,
-                disciplineCountdown = maxOf(0, s.disciplineCountdown - 1),
-            ),
+        val drained = reloaded.copy(
+            hunger = s.hunger - UNITS_PER_HEART,
+            disciplineCountdown = maxOf(0, s.disciplineCountdown - 1),
         )
+        return Step(drained, listOfNotNull(ctx.event(EventName.Called, drained, reason = "hunger").takeIf { drained.hunger == 0 }))
     }
 }

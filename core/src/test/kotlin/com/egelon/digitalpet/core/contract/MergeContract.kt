@@ -85,10 +85,10 @@ class MergeContract {
             val watchLog = watch.sync!!.let { it.copy(actions = it.actions + onWatch) }
             val phoneLog = phone.sync!!.let { it.copy(actions = it.actions + onPhone) }
             val meeting = Now(until + 5 * MINUTE_MS, 60)
-            watch = merge.apply(watch.copy(sync = watchLog), phoneLog, until, meeting)
-            phone = merge.apply(phone.copy(sync = phoneLog), watch.sync!!, until, meeting)
-            watch = merge.apply(watch, phone.sync!!, until, meeting)
-            phone = merge.apply(phone, watch.sync!!, until, meeting)
+            watch = merge.apply(watch.copy(sync = watchLog), phoneLog, until, meeting).save
+            phone = merge.apply(phone.copy(sync = phoneLog), watch.sync!!, until, meeting).save
+            watch = merge.apply(watch, phone.sync!!, until, meeting).save
+            phone = merge.apply(phone, watch.sync!!, until, meeting).save
             assertEquals(watch.pet, phone.pet)
             assertEquals(watch.record, phone.record)
             val whole = merge.replay(unsplit, meeting)

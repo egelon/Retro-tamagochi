@@ -3,13 +3,16 @@ package com.egelon.digitalpet.core.engine
 import com.egelon.digitalpet.core.model.LoggedAction
 import com.egelon.digitalpet.core.model.MINUTE_MS
 import com.egelon.digitalpet.core.model.Now
+import com.egelon.digitalpet.core.model.PetEvent
 import com.egelon.digitalpet.core.model.PetState
 import com.egelon.digitalpet.core.model.PlayerRecord
 import com.egelon.digitalpet.core.model.SaveFile
 import com.egelon.digitalpet.core.model.SyncLog
 import com.egelon.digitalpet.core.model.floorToMinute
 
-data class Replayed(val pet: PetState, val record: PlayerRecord)
+data class Replayed(val pet: PetState, val record: PlayerRecord, val events: List<PetEvent> = emptyList())
+
+data class Merged(val save: SaveFile, val events: List<PetEvent>)
 
 class Merge(private val simulation: PetSimulation) {
     fun merge(first: SyncLog, second: SyncLog): SyncLog {
@@ -25,7 +28,7 @@ class Merge(private val simulation: PetSimulation) {
     fun replay(log: SyncLog, now: Now): Replayed {
         val replayed = replayActions(log)
         val step = simulation.advanceTo(replayed.pet, now)
-        return Replayed(step.state, replayed.record.after(step))
+        return Replayed(step.state, replayed.record.after(step), step.events)
     }
 
     fun absorb(log: SyncLog, seenByBoth: Set<String>, seenUntilEpochMs: Long): SyncLog {
@@ -38,12 +41,15 @@ class Merge(private val simulation: PetSimulation) {
         return SyncLog(base.pet, base.record, kept)
     }
 
-    fun apply(save: SaveFile, remote: SyncLog, remoteSentAtEpochMs: Long, now: Now): SaveFile {
+    fun apply(save: SaveFile, remote: SyncLog, remoteSentAtEpochMs: Long, now: Now): Merged {
         val local = requireNotNull(save.sync)
         val merged = merge(local, remote)
         val seen = local.actions.uuids() intersect remote.actions.uuids()
         val replayed = replay(merged, now)
-        return SaveFile(replayed.pet, replayed.record, absorb(merged, seen, minOf(remoteSentAtEpochMs, now.epochMs)))
+        return Merged(
+            save = SaveFile(replayed.pet, replayed.record, absorb(merged, seen, minOf(remoteSentAtEpochMs, now.epochMs))),
+            events = replayed.events.filter { it.atEpochMs > save.pet.lastProcessedEpochMs },
+        )
     }
 
     private fun replayActions(log: SyncLog): Replayed =

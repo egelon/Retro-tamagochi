@@ -132,4 +132,46 @@ class PetRepositoryTest {
         assertEquals(Stage.EGG, phone.save().pet.stage)
         assertEquals(watch.save().pet, phone.save().pet)
     }
+
+    private suspend fun due(watch: Device) {
+        clock.time = TestGame.game.simulation.nextEventAt(watch.save().pet, clock.now())
+        watch.outcomes.clear()
+    }
+
+    private fun Device.events() = outcomes.flatMap { it.step.events }.map { it.name to it.reason }
+
+    @Test
+    fun `a call that comes due while the other device's copy is merged is still a call, once`() = runTest {
+        val watch = Device("watch")
+        val phone = Device("phone")
+        watch.newEgg()
+        phone.repository.refresh()
+        exchange(watch, phone)
+        due(watch)
+        watch.repository.refresh()
+        val packet = phone.repository.packet()
+        due(watch)
+        assertEquals(SyncDecision.MergeLogs, watch.repository.receive(packet))
+        assertEquals(1, watch.events().count { it.first == EventName.Called })
+        watch.repository.receive(packet)
+        watch.repository.refresh()
+        assertEquals(1, watch.events().count { it.first == EventName.Called })
+    }
+
+    @Test
+    fun `a call the other device has answered is not repeated`() = runTest {
+        val watch = Device("watch")
+        val phone = Device("phone")
+        watch.newEgg()
+        phone.repository.refresh()
+        exchange(watch, phone)
+        due(watch)
+        watch.repository.refresh()
+        due(watch)
+        phone.feed()
+        clock.time += 1_000
+        watch.repository.receive(phone.repository.packet())
+        assertEquals(phone.save().pet, watch.save().pet)
+        assertEquals(0, watch.events().count { it.first == EventName.Called })
+    }
 }

@@ -125,7 +125,12 @@ class PetRepository internal constructor(
             SyncDecision.MergeLogs -> {
                 val merged = content().merge
                     .apply(requireNotNull(save), requireNotNull(remote.save?.sync), remote.sentAtEpochMs, before.now)
-                Change(stored.copy(lastActionEpochMs = maxOf(stored.lastActionEpochMs, remote.lastActionEpochMs)), merged)
+                val step = Step(merged.save.pet, merged.events, save.pet)
+                Change(
+                    stored.copy(lastActionEpochMs = maxOf(stored.lastActionEpochMs, remote.lastActionEpochMs)),
+                    merged.save,
+                    Outcome(null, step, before.now, Origin.BACKGROUND),
+                )
             }
             else -> Change(stored, save)
         }

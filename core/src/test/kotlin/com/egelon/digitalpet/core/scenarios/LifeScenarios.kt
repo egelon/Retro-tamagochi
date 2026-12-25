@@ -85,6 +85,17 @@ class LifeScenarios {
     }
 
     @Test
+    fun emptyMeter() = scenario("a meter that runs empty calls at once, and the care mistake still counts from the next expiry") {
+        start(species = "classic:child", at = "09:00") { full().copy(hunger = 4, hungerTimer = 1, happyTimer = 9000) }
+        wait(1.minutes)
+        expect("empty, without a deadline yet") { it.hunger == 0 && it.careCall == 0 }
+        assertEquals(1, events.count { it.name == EventName.Called && it.reason == "hunger" })
+        wait(50.minutes)
+        expect("the deadline starts") { it.careCall > 0 && it.careMistakes == 0 }
+        assertEquals(2, events.count { it.name == EventName.Called && it.reason == "hunger" })
+    }
+
+    @Test
     fun missedCall() = scenario("a call missed for 14 minutes is a care mistake") {
         start(species = "classic:child", at = "09:00") { full().copy(hunger = 0, hungerTimer = 1) }
         wait(1.minutes)
