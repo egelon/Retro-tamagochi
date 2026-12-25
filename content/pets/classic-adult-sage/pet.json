@@ -1,0 +1,34 @@
+{
+  "id": "classic:adult-sage",
+  "replaces": [],
+  "stage": "ADULT",
+  "screen": "classic:lcd",
+  "params": {
+    "wakesLater": 0,
+    "sleepsEarlier": 30,
+    "hungerInterval": 81,
+    "happyInterval": 91,
+    "sicknessTime": 3900,
+    "medicineDoses": 1,
+    "minWeight": 30,
+    "maxWeight": 99,
+    "evolutionTime": 4095,
+    "disciplineCountdown": 15,
+    "initialDiscipline": 15,
+    "gameThreshold": 8,
+    "gameDelayWin": 1,
+    "gameDelayLoss": 1,
+    "bitesPerMeal": 2
+  },
+  "poses": {
+    "idle": { "frames": ["idle.sprite#0", "idle.sprite#1"], "frameMs": 700 },
+    "walk": { "frames": ["walk.sprite#0", "walk.sprite#1"], "frameMs": 350 },
+    "eat": { "frames": ["eat.sprite#0", "eat.sprite#1"], "frameMs": 330 },
+    "happy": { "frames": ["happy.sprite#0", "happy.sprite#1"], "frameMs": 400 },
+    "refuse": { "frames": ["refuse.sprite#0", "refuse.sprite#1"], "frameMs": 300 },
+    "sleep": { "frames": ["sleep.sprite#0", "sleep.sprite#1"], "frameMs": 1000 },
+    "sick": { "frames": ["sick.sprite#0", "sick.sprite#1"], "frameMs": 600 },
+    "sad": { "frames": ["sad.sprite#0", "sad.sprite#1"], "frameMs": 900 }
+  },
+  "evolvesTo": []
+}

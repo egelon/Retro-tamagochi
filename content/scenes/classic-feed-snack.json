@@ -1,0 +1,9 @@
+{
+  "id": "classic:feed-snack",
+  "screen": "classic:lcd",
+  "lengthMs": 4000,
+  "tracks": [
+    { "pet": "eat", "at": [2, 0] },
+    { "prop": "snack.sprite", "at": [21, 8], "frames": [0, 1, 2, 3], "frameMs": 1000 }
+  ]
+}

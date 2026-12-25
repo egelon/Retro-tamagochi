@@ -13,6 +13,14 @@
 > - 2026-12-23: review fixes: the event list (§7), ruleset fallbacks for missing pets (§4.4, §9), the content and version check before a merge (§12), time-warp and sync (§10), and stale wording throughout.
 > - 2026-12-23: answers to the review: one mode for now, the classic one (§4.4); each screen pixel is a solid square, starting with the classic 32×16 screen and the `classic:grey` look (§4.7); the player picks a three-letter name for each pet from a list (§4.8, §7.4); a `chance` condition (§5); New egg on a living pet releases it (§7.4); sound starts on on the phone (§4.9); drags on the pet stay clear of the system's edge gestures (§8.1); iPhones are out of scope (§3.1); and the defaults the review assumed are confirmed (§7.6). The home screen layout for small watches is still open, with mockups to choose from (§8.3).
 > - 2026-12-23: two home layouts, chosen in Settings: the **slide strip** (the default) and **pet first** (§8.3). Home is a single screen; Status and Settings are reached from the strip or the care list (§8.2).
+> - 2026-12-23: first implementation (steps 1–6 of §14). What building it settled is written into the sections it concerns: the foldable phone layouts and the packages of the apps (§3.1), the first content (§4.4), the `GameSetup` and `colorCounts` parts of the code blocks (§6), the small-watch sizes and the edge swipe (§8.3), the dev panel as its own launcher entry (§10), and how two devices pair (§12).
+> - 2026-12-23: after the first play test, sickness and misbehaving come before hunger in `needs.json`, and a sleeping pet asks only for the lights, so the bubble never offers care the pet refuses (§8.3).
+> - 2026-12-23: a third game, **Poop Jump** (§4.3), and falling sick is a call like hunger (§7).
+> - 2026-12-23: calls did not reach the player on the test devices, so nothing may fail silently any more (§7.2, §8.4, §12): the app shows whether calls can arrive and asks again if they can't, exact alarms no longer need a permission from the player, the notification itself vibrates, and the phone notifies when the watch isn't allowed to.
+> - 2026-12-24: **the active period** (§7.7, build step 8): the player chooses the hours in which the pet may be awake, separately for weekdays and the weekend. Outside them it sleeps and never asks for attention. Pets keep their own habits as distances from its edges (`wakesLater`, `sleepsEarlier`), `lightsWindow` is 30 minutes, `Slept` is silent, `Woke` is new, and saves move to schema version 2.
+> - 2026-12-25: **Poop Jump** was far too easy: it now has fifteen poops at uneven distances, points for jumps and against hits, and much tighter timing (§4.3). Games can raise cues with a sound and a haptic (§4.3, §6), first used for the splat, and the synthesizer has a `noise` wave (§4.9).
+> - 2026-12-25: calls that never reached the watch: merging the phone's copy could swallow a call that was due at that moment, so a merge now reports it (§12), and a meter calls the minute it runs empty instead of one interval later (§7).
+> - 2026-12-25: a poop is a call too: it sounds, buzzes and notifies, with Clean as its quick action (§7.2, §8.3).
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -171,6 +179,8 @@ shared/src/main/…      AppGraph · PetRepository + DataStore · CallAlarm · C
                        BootReceiver · ViewModels · GameScreen + GameUiOverrides · reaction player · ui/retro/ (the kit)
 shared/src/main/AndroidManifest.xml   declares the alarm, boot and quick-action receivers once for both apps
 shared/src/debug/…     the dev panel (debug builds only)
+                       packages: reaction/ (synthesizer, speaker, buzzer, player) · sync/ (PetSync) ·
+                       ui/ (view model, menus, menu screens) · ui/pet/ · ui/game/ · ui/retro/
 wear/                  the watch Activity, navigation and screens · tile · complication · ambient mode
 mobile/                the phone Activity and screens · optional home-screen widget
 ```
@@ -181,6 +191,18 @@ mobile/                the phone Activity and screens · optional home-screen wi
 - **`AppGraph` lives in `:shared`.** It loads the content and creates `PetSimulation` and `PetRepository`. Each app creates one `AppGraph` when its process starts; there is no dependency-injection framework.
 - **The app is called Digital Pet, and both apps use `applicationId = "com.egelon.digitalpet"` and the same signing key.** The Data Layer only connects apps with a matching package name and signature, and Google Play requires it for a watch app with a phone app (21 §3.3, 25 §1.2). `namespace` may differ per module. The package name never changes once released.
 - **Any Wear OS watch, round or square**, on Wear OS 3 or later (`minSdk = 30`, 21 §2.4). The Galaxy Watch5 Pro is the reference device and must always work. Screen sizes and shapes are handled by the UI kit (§8.3, §8.5), and Compose previews cover a small round, a large round and a square watch.
+- **The phone app follows Google's guidance for large screens and foldables.** It never locks the orientation or aspect ratio, stays resizable, and picks its layout from the window, never from the device type. One function, `PhoneLayout.of` in `:mobile`, decides from the window size class and the fold (Jetpack WindowManager):
+
+  | Window | Layout |
+  |---|---|
+  | Compact or medium width, taller than wide | Pet on top, controls or the open screen below; other screens take the whole window |
+  | Expanded width, or wider than tall with room for two panes | Pet on the left, the open screen on the right; a game takes the whole window |
+  | Half-folded like a book | Pet left of the hinge, the open screen right of it |
+  | Half-folded on a table | Pet above the hinge, the open screen below it |
+
+  Nothing is drawn across a separating hinge. While a game is open beside a hinge, the pet's pane shows only the clock, because the pet is in the game. The open screen, its scroll position and a running game survive folding, rotating and resizing.
+- **Test devices:** a Samsung Galaxy Z Fold 8 for the phone app, and a connected 44 mm Samsung Galaxy Watch5 (450×450 px, the same resolution as the reference device) for the watch app.
+- **`BootReceiver` also handles** an app update, a change of time or time zone, and a change of the exact-alarm permission. Each of them can drop or misplace the one scheduled alarm.
 - **Android only.** iPhones and other Apple devices are out of scope for now: there is no iPhone app, and the phone app is for Android phones.
 - **Sideloaded for now** (adb or Wi-Fi ADB, 22 §2), signed with our own release key. Google Play's rules (target SDK deadlines, permission declarations, the store listing) apply once we publish there.
 - **No backup.** Both apps set `android:allowBackup="false"` and exclude the save from device-to-device transfer, so the pet lives only on the player's own devices. With a watch and a phone paired, losing one device keeps the pet on the other; with one device, the pet is lost with it.
@@ -204,7 +226,7 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
   "stage": "CHILD",
   "screen": "classic:lcd",              // the screen its sprites are drawn for (§4.7); its name is in strings/ (§4.8)
   "params": {                           // every key required; field list seeded from spec 10 §4.2
-    "wakeHour": 9, "sleepHour": 20,
+    "wakesLater": 0, "sleepsEarlier": 150,   // minutes from the edges of the active period (§7.7)
     "hungerInterval": 50, "happyInterval": 60,
     "sicknessTime": 990, "medicineDoses": 2,
     "minWeight": 10, "maxWeight": 99,
@@ -228,6 +250,7 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
 ```
 
 - **Every pet file is complete and self-contained.** There is no inheritance between pets: all the numbers are in the pet's own file, so you can read and change one pet without looking anywhere else. To make a variant, copy a folder and edit it. The validator rejects files with missing or unknown keys. The pet keeps a **live copy** of its params in its state, so rules may change them over its life (for example, ageing) and a later content edit does not rewrite a living pet.
+- **A pet's bedtime is relative.** `wakesLater` and `sleepsEarlier` are distances from the edges of the player's active period (§7.7), so a pet has habits but never keeps its owner up.
 - **Cross-pack evolutions** need no mechanism: a `to` may name any pet id. Adding a new branch to an existing pet is a one-line edit of that pet's file.
 - **Sprites are text, with four shades (decision 2026-12-22).** A `.sprite` file is a picture made of characters, one per pixel: `.` is transparent, and `0` to `3` are the screen's four shades from lightest to darkest (§4.7). Frames are separated by a blank line, and lines starting with `#` are comments. Text sprites are easy to read, diff in pull requests, and parse in pure Kotlin with no image decoding. The same format carries 16 colours (`0`–`9`, `a`–`f`) and 256 colours (two characters per pixel) when colour screens come. A small optional tool converts PNG to `.sprite` for artists who prefer an editor.
 
@@ -286,6 +309,21 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
 }
 ```
 
+**The first three games** are `classic:left-right`, `classic:higher-lower` and `classic:poop-jump`. In Poop Jump the pet runs in place while poops slide towards it, each faster than the last, and a tap makes it jump. The jump lasts as long as that pet needs to clear that poop plus some leeway, so a large adult has the same chance as a baby. A short rest after landing keeps constant tapping from winning.
+
+- **Fifteen poops, three jumps a point** (decision 2026-12-25). Every three poops jumped over, in a row or not, are one success point; every poop touched is one failure point. The score is the successes minus the failures, never below 0, and any score above 0 wins. So twelve clean jumps out of fifteen are needed. The screen shows the successes as dark dots at the top right and the failures as lighter dots under them, at most five.
+- **Uneven distances:** the wait before each poop is drawn from the pet's `Rng`, between `shortestWait` and `longestWait` ticks.
+- **Harder towards the end:** speed and leeway move evenly from `firstSpeed` and `firstLeeway` at the first poop to `lastSpeed` and `lastLeeway` at the last. They are tuned so that a player with good timing wins most games, one with fair timing about half, and one with sloppy timing hardly any; a contract test checks this for every pet.
+- **Touching a poop makes a splat**, a cue of the game (below).
+
+**Cues** are the moments in a game that can be heard or felt. The game's code raises a cue by name (`MiniGame.cue`), and `game.json` says what it does, so changing the sound needs no code:
+
+```jsonc
+"cues": { "splat": { "sound": "classic:splat", "haptic": "reject" } }
+```
+
+They follow the Settings switches for sound and haptics, like every reaction. The validator checks that the file names exactly the cues its game can raise, and that the sounds exist.
+
 Rewards are effects, so changing what a game gives costs no code, and a new game can feed any variable, for example to unlock an evolution.
 
 ### 4.4 A ruleset: the mechanics, as an ordered list
@@ -299,7 +337,7 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
                       "core:sickCounter", "core:evolutionTimer"],
   "schedulerChecks": ["core:bedtime", "core:death", "core:evolution", "core:poop", "core:sickness",
                       "core:hunger", "core:happy", "core:discipline", "core:callTimeouts"],
-  "globals": { "careCallWindow": 14, "lightsWindow": 64, "maxPoops": 8 },          // starting values from spec 10 §4.1
+  "globals": { "careCallWindow": 14, "lightsWindow": 30, "maxPoops": 8 },          // starting values from spec 10 §4.1
   "vars": { "gamesWon": { "default": 0, "max": 9999, "resetOn": "never" } },
   "start": "classic:egg",
   "screen": "classic:lcd",                    // every pet, scene and game this mode reaches is drawn for it (§4.7)
@@ -320,7 +358,7 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
                       "core:neglect", "core:sickCounter", "core:evolutionTimer"],
   "schedulerChecks": ["core:bedtime", "core:death", "core:evolution", "core:poop", "core:sickness",
                       "core:hunger", "core:happy", "core:discipline", "core:callTimeouts"],
-  "globals": { "careCallWindow": 20, "lightsWindow": 64, "maxPoops": 8 },                  // ◀ 14 → 20
+  "globals": { "careCallWindow": 20, "lightsWindow": 30, "maxPoops": 8 },                  // ◀ 14 → 20
   "vars": { "gamesWon":   { "default": 0, "max": 9999, "resetOn": "never" },
             "loneliness": { "default": 0, "max": 100,  "resetOn": "evolve" } },            // ◀ new variable
   "start": "classic:egg",
@@ -335,6 +373,14 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
 - Each pet save records its `rulesetId`, so changing one mode never changes pets that live in another.
 - **Every ruleset file is complete and self-contained**, like pet files: no inheritance between rulesets. The whole rule order, every number and every variable of a mode can be read in one file. An easy mode or a seasonal event is a full copy with its differences edited in: still data, not a code fork. The validator rejects missing keys, and a test prints the differences between any ruleset and `core:standard`, so reviewers can still see what a mode changes.
 - `resetOn` (`never`, `evolve`, `death`) covers rules such as "care mistakes reset at each evolution".
+
+**What the first version ships (2026-12-23).** The `classic` pack only. The `forest` pack, `Loneliness` and `FullMoon` in this document are examples of additions and are not built.
+- The remaining numbers of the rule blocks (first timers, nap length, neglect and sickness limits, old age, discipline step) are `globals` too, so none is hard-coded.
+- `classic:strokeCooldown` is a rule block with a variable of the same name. It limits how often stroking cheers the pet up.
+- `misbehaving` is a need of its own in `needs.json`, answered by scolding.
+- A sleeping pet refuses snacks as well as meals, and leaving the lights on counts as a mistake only if they are on.
+- A tap on the pet plays the `classic:greet` scene.
+- The font is a glyph sheet plus a small JSON file that names the glyphs and the spacing.
 
 ### 4.5 Reactions and themes
 
@@ -489,15 +535,16 @@ Notification texts in `needs.json` are keys into `content/strings/` (§4.8). A t
 // content/sounds/classic-call.json
 {
   "id": "classic:call",
-  "wave": "square",                            // square or triangle
+  "wave": "square",                            // square, triangle or noise
   "notes": [ ["E6", 120], ["-", 60], ["E6", 120], ["C6", 240] ]   // [pitch or "-" for a rest, length in ms]
 }
 ```
 
-- **The synthesizer** in `:shared` turns the notes into a short square or triangle wave and plays it with Android's audio output. It needs no audio files and no library.
+- **The synthesizer** in `:shared` turns the notes into a short square, triangle or noise wave and plays it with Android's audio output. It needs no audio files and no library.
+- **Noise** is for splats and thuds: random levels that change twice per period of the note, so a high note hisses and a low one rumbles. The randomness is seeded, so a sound is the same every time.
 - **Off by default on the watch, on by default on the phone** (decision 2026-12-23). The watch speaker is for alerts (24 R2), so on the watch sound is a Settings switch that starts off, and haptics carry the feedback until it is switched on. On the phone sound starts on, and the phone's Settings has a switch to turn it off. Each device keeps its own choice as an app preference, not pet state.
 - **Melodies are our own.** No tune is copied from the original toy (research/00-README §5).
-- The validator checks every pitch name and length, and that each sound named in `reactions.json` exists.
+- The validator checks every pitch name and length, and that each sound named in `reactions.json` or in a game's `cues` exists.
 
 ---
 
@@ -616,7 +663,7 @@ object Catalog {
     val schedulerChecks = listOf(Bedtime, Death, Evolution, Poop, Sickness, Hunger, Happy,
                                  Discipline, CallTimeouts)
     val activities = listOf(DisciplineActivity, LightsActivity)     // the ones data can't express
-    val games = listOf(LeftRight, HigherLower)
+    val games = listOf(LeftRight, HigherLower, PoopJump)
     val conditions = listOf(FullMoon)
     val effects = listOf(ClearCallIfMetersFilled)
     val screenEffects = listOf(Fade, Wipe, Invert, Flash, Shake)  // used by scenes (§4.6)
@@ -629,17 +676,21 @@ interface SchedulerCheck  { val id: String; fun check(s: PetState, ctx: RuleCtx)
 interface CodeActivity    { val id: String; fun perform(s: PetState, ctx: RuleCtx): Step }
 interface CustomCondition { val id: String; fun test(s: PetState, ctx: RuleCtx): Boolean }
 interface CustomEffect    { val id: String; fun apply(s: PetState, ctx: RuleCtx): Step }
-interface ScreenEffect    { val id: String; fun apply(f: PixelFrame, progress: Float): PixelFrame }  // progress 0..1 over its track
+interface ScreenEffect    { val id: String; val colorCounts: Set<Int>; fun apply(f: PixelFrame, progress: Float): PixelFrame }  // progress 0..1 over its track
 
 interface MiniGame<G> {                      // pure state machine on its own pixel canvas
     val id: String
-    fun start(pet: PetState, params: JsonObject, rng: Rng): G
+    val cues: Set<String>                    // the names cue() can return; empty by default
+    fun start(pet: PetState, params: JsonObject, rng: Rng, setup: GameSetup): G   // setup: game id + loaded content
     fun onInput(g: G, input: GameInput): G   // tap at canvas x,y · rotary steps · back (§8.6)
     fun onTick(g: G): G                      // fixed 30 Hz game tick, so games stay deterministic
     fun frame(g: G): PixelFrame              // sized for the screen named in game.json
     fun result(g: G): GameResult?            // null while running; rewards come from game.json
+    fun cue(g: G): String?                   // the cue the last tick raised, if any (§4.3); null by default
 }
 ```
+
+`GameSetup` gives a game its own sprites, the pet's poses and the screen named in `game.json`. `colorCounts` lists the screen colour counts a screen effect supports, so the validator can refuse a scene that uses it on another screen.
 
 `RuleCtx` gives read access to the pet's params, the ruleset's `globals` and the loaded content. A rule therefore reads `ctx.globals.careCallWindow` instead of hard-coding `14`, which is what makes numbers tunable in data.
 
@@ -702,9 +753,11 @@ data class SaveFile(                // one pet at a time, saved together with th
 
 The runtime is as in revision 2:
 - `PetRepository.refresh()` / `submit(Action)` is the only way to read or change the pet, with DataStore `updateData` serialising writers. **There is one pet at a time.** It is stored with the player record in one `SaveFile`, so both change in the same write.
-- Every entry point (Activity, Tile, Complication, alarm, boot, notification quick action, dev panel, and the merge of the other device's actions) catches up, saves and schedules **one** wake-up from `nextEventAt`: an exact alarm when `SCHEDULE_EXACT_ALARM` is granted, else `setAndAllowWhileIdle` (23 §5.3, §7.3).
+- Every entry point (Activity, Tile, Complication, alarm, boot, notification quick action, dev panel, and the merge of the other device's actions) catches up, saves and schedules **one** wake-up from `nextEventAt`: an exact alarm when exact alarms are allowed (§8.4), else `setAndAllowWhileIdle` (23 §5.3, §7.3). The wake-up is scheduled before anything is shown, so a failed reaction never breaks the chain.
 - Nothing runs in the background (23 §7).
-- The engine's `PetEvent`s go to the **reaction player**, which looks them up in `reactions.json`. The first set of events is `Hatched`, `Called`, `Slept`, `Pooped`, `Evolved`, `LaidEgg`, `Died` and `Refused`. An activity's own scene comes from the activity file, not from an event. `reactions.json` and the player record key on these names, so a new event needs an architecture update.
+- The engine's `PetEvent`s go to the **reaction player**, which looks them up in `reactions.json`. The first set of events is `Hatched`, `Called`, `Slept`, `Woke`, `Pooped`, `Evolved`, `LaidEgg`, `Died` and `Refused`. An activity's own scene comes from the activity file, not from an event. `reactions.json` and the player record key on these names, so a new event needs an architecture update.
+- **Falling sick is a `Called` event** (reason `sick`), like hunger, boredom and misbehaving. The original toy stays silent when its pet falls sick; here an untreated pet dies after about six waking hours, so it calls, wakes the device and notifies at once.
+- **A meter calls the minute it runs empty.** In the original the last heart goes silently and the call comes one interval later; here the bubble and the call start together. The care mistake is still counted from the next expiry, which calls again, so the difficulty is the same. A contract test (`CallContract`) checks that every need with `notify` is called out the minute it starts.
 - After every change, `CallNotifier.sync(state)` posts, updates or cancels the call notification, with quick-care buttons taken from `needs.json` (§8.4).
 
 ### 7.1 Time comes from the system clock
@@ -723,8 +776,8 @@ Nothing runs in the background, so the pet only moves when something calls `PetR
 
 **While a pet screen is visible, it calls `refresh()` once a minute.** The ViewModel starts a loop when the screen is at least `STARTED` and stops it when the screen is hidden. Each call is timed to just after the next minute boundary, so the pet changes when the pixel clock does. In ambient mode the system's once-a-minute ambient update calls `refresh()` instead (23 §4). Each refresh is a normal entry point: it catches up, saves, plays reactions, syncs the notification and reschedules the alarm.
 
-**While nothing is visible, one alarm wakes the watch at the next event.** `nextEventAt` returns the time of the next `PetEvent` of **any** kind: a call, bedtime, a poop, an evolution or death. The alarm calls `refresh()`, which brings the state up to date, so the tile and complication are right when you glance at them.
-- **Whether an event buzzes is data.** On a wake-up, the reaction player plays the event's `haptic` and `sound` from `reactions.json`, as it would in the app, and the Settings switches for sound and haptics still apply. To make poops silent, give `Pooped` no haptic in `reactions.json`; no code changes.
+**While nothing is visible, one alarm wakes the watch at the next event.** `nextEventAt` returns the time of the next `PetEvent` of **any** kind: a call, bedtime, waking up, a poop, an evolution or death. The alarm calls `refresh()`, which brings the state up to date, so the tile and complication are right when you glance at them.
+- **Whether an event buzzes is data.** On a wake-up, the reaction player plays the event's `haptic` and `sound` from `reactions.json`, as it would in the app, and the Settings switches for sound and haptics still apply. Outside the active period nothing is played, even for a call that was missed in the evening and is only caught up now (§7.7). A poop calls like any other need (decision 2026-12-25); to make poops silent, give `Pooped` no haptic or sound in `reactions.json`; no code changes.
 - **Notifications are separate.** Only needs with `notify` in `needs.json` post a notification (§8.4). An evolution can buzz without leaving a notification behind.
 - **The search is capped at 48 hours.** If nothing happens within 48 simulated hours (for example, the pet has died), `nextEventAt` returns `now` + 48 hours. This bounds the cost on the watch and keeps at least one wake-up every two days. In normal play an event comes much sooner, because the pet goes to bed every day.
 
@@ -742,13 +795,14 @@ sealed interface Action {
     data class NewEgg(val name: String, ...) : Action            // after the confirm and the name pick; starts a new life (§7.4)
     data class Pause(...) : Action                               // from Settings → More, after a confirm (§7.5)
     data class Resume(...) : Action                              // tap "Resume" on the paused home screen
+    data class SetActivePeriod(val days: DayKind, val period: ActivePeriod, ...) : Action  // Settings → Active period (§7.7)
     data class Debug(val change: DebugChange, ...) : Action      // dev panel only; refused in release builds
 }
 ```
 
 - **`StartGame` is an action** because it can be refused (a sick pet won't play) and because the game's random seed comes from the pet's `Rng`. That changes the saved seed and keeps games replayable. Quitting with Back sends nothing: no rewards and no costs (§8.6).
 - **`Debug` goes through `submit` like everything else**, so dev-panel edits catch up, save and reschedule the same way. `PetRepository` refuses it in release builds.
-- **Not actions:** tapping the pet for the status overlay, moving between screens, the Settings switches (they are app preferences, not pet state; Pause is the exception, because it changes the pet), and time-warp, which changes `Now` rather than the pet.
+- **Not actions:** tapping the pet for the status overlay, moving between screens, the Settings switches (they are app preferences, not pet state; Pause and the active period are the exceptions, because they change the pet), and time-warp, which changes `Now` rather than the pet.
 - A new kind of action needs a change to this list and to the simulation, so it needs an architecture update. New care options are not new kinds: they are new activity files used through `Do`.
 
 ### 7.4 The player record and the family tree
@@ -807,6 +861,78 @@ The 2026-12-23 review listed what the design had assumed without a decision. The
 - **The limits:** the longest wait between wake-ups is 48 hours (§7.2), and devices that haven't synced for 30 days stop merging (§12).
 - **The tint formula** of §4.7 (brightness mapped onto a two-colour gradient, mixed by `strength`).
 
+### 7.7 The active period
+
+**Decision (2026-12-23, weekend hours 2026-12-24).** The player sets an **active period**, for example 08:00–22:00, once for weekdays and once for the weekend. **Outside it the pet sleeps, and nothing the pet does makes a sound, buzzes or lights the screen.** Before this, each pet had fixed hours of its own, so a pet could wake before its owner, a baby could call all night, and "Lights out, please!" could arrive after the owner had gone to bed.
+
+**The setting**
+
+- **Settings → Active period** shows today's hours. It opens a list with two rows, **Weekdays** and **Weekend**, each with its hours. Tapping one opens two steps, **Awake from** and **Asleep by**. Each shows one time with a − and a + button that move it by 30 minutes; ✓ goes on, and Back goes one step back. Nothing changes until the second ✓. With a 12-hour clock the times are short and carry *am* or *pm* (9am, 10:30pm).
+- **The period lasts 8 to 18 hours.** "Asleep by" only offers times in that range. Shorter would leave no room for play, longer no room for sleep. It may cross midnight (14:00–06:00), so people who work at night can use it too. Moving "Awake from" keeps the length, so "Asleep by" starts from a sensible time.
+- **The default is 09:00–22:30**, on weekdays and at the weekend. With it, almost every pet keeps the hours it had before; the two that stayed up until 23:00 go to bed at 22:00.
+- **The weekend is Saturday and Sunday.** A period belongs to the day on which it starts: with weekend hours 10:00–01:00, Sunday's lasts until 01:00 on Monday, and Friday evening still ends at the weekday time. The weekend doesn't follow the country, because both devices must agree on it.
+- **Two days may join.** If one day's period runs into the next one's, the pet has a short night, or none. Nothing forbids it: the hours are the player's.
+- It is always in local time, like everything else (§7.1).
+
+**It is pet state, changed by an action.** `PetState` has `activePeriods` (a `from` and a `to` in minutes of the day, for weekdays and for the weekend), and `SetActivePeriod` changes one of the two, so a change of the weekdays on one device and of the weekend on the other both survive a merge. It can't be an app preference, because it decides when the pet sleeps: both devices must replay the same hours (§12). A new egg takes the hours over from the pet before it, so the player sets them once. The simulation catches up first with the old hours, then applies the new ones. It refuses a period outside 8 to 18 hours.
+
+**A change works at once.** If the pet is now outside its period, it falls asleep straight away; if it is now inside, it wakes. So that moving the period can't be used to age a pet, the things that happen once a day (age + 1, the shorter intervals of old age, and calls that start again) happen at most once per calendar day; `lastMorningDay` in `PetState` keeps the day. A baby's nap still adds a day of its own.
+
+**Pets keep their character inside the period.** Each `pet.json` has two distances from its edges, in minutes:
+
+| Param | Meaning | Child | Teen | Adult | Late riser |
+|---|---|---|---|---|---|
+| `wakesLater` | sleeps in this long after the period starts | 0 | 0 | 0 | 60 or 120 |
+| `sleepsEarlier` | goes to bed this long before the period ends | 150 | 90 | 30 | 30 |
+
+A pet can therefore be awake for less than the period, never for more. The two together are at most 240, so even in the shortest period every pet is awake for 4 hours.
+
+**The evening**
+
+- **Bedtime comes before the end of the period**, so that "Lights out, please!" does too. `lightsWindow` is 30 minutes, and every pet from CHILD on has `sleepsEarlier` ≥ `lightsWindow`. An adult with 08:00–22:00 falls asleep at 21:30 and asks for the lights once; if they are still on at 22:00, that is a care mistake, booked silently.
+- **At the end of the period the light goes out by itself**, and until morning it goes out again if the player turns it on. The same happens, without a call or a mistake, when a pet falls asleep outside the period because the setting was changed.
+- **`Slept` is silent.** A pet that wants the lights off raises `Called` (reason `lights`) just before it, like every other need. A baby's nap and a bedtime in the dark are silent, and a sleeping baby never needs the lights (`needs.json`).
+- **A call notification ends with the period.** It is posted with a timeout at the end of the period, so the system removes it without waking the device.
+
+**The night**
+
+- **Everything stands still:** needs, timers, poop, sickness, growth and death only move while the pet is awake.
+- **Eggs and babies sleep too.** Outside the period an egg's timer stops, so an egg started late hatches the next day, and a baby sleeps from the end of the period to its start; its nap timers wait. Neither asks for the lights.
+- **A late catch-up is silent too.** If the device was off or the alarm came late, an evening call may only be processed at night. `ReactionPlayer` then plays no sound or haptic, and the notification doesn't alert.
+- **The pet can't be woken.** Opening the app at night shows it asleep, and it refuses care as any sleeping pet does.
+
+**The morning**
+
+- **The pet wakes silently.** Waking raises the event `Woke`, which has no sound, haptic or scene in `reactions.json`. It exists so that the wake-up of §7.2 happens and the tile, complication and widget show the pet awake.
+- **If it still needs something, it calls once,** right after waking (`Called`, reason `morning`), if any need with `notify` in `needs.json` holds. This also goes for a baby after its nap.
+- **A call left over from the evening starts again in full.** Its answering time stops overnight and begins anew in the morning, instead of continuing with the few minutes that were left.
+- The morning call can't come before the start of the period. A player who doesn't want to be woken sets the start at or after their alarm.
+
+**What it changes in the balance.** Growth, needs and calls are all counted in waking minutes. A shorter period means fewer calls a day and a pet that grows up over more days; a longer one the opposite. The balance report runs with the shortest, the default and the longest period, to show whether one of them makes the game clearly easier. In days on the calendar, a perfectly raised pet lives about 36, 20 and 15 days with them; no care mistakes come from the hours themselves.
+
+**Where it lives**
+
+| Where | What |
+|---|---|
+| `content/pets/*/pet.json` | `wakesLater` and `sleepsEarlier` (§4.1) |
+| `content/rulesets/*.json` | `lightsWindow` (§4.4) |
+| `:core` | `ActivePeriods`, `SetActivePeriod` and `Woke` in `model/`; the blocks `core:egg`, `core:sleepFreeze` and `core:bedtime`. No blocks or conditions of its own |
+| `:shared` | The Settings row, its list and its two steps (`PixelStepper` in the retro UI kit); the silence at night and the notification's timeout (§8.4) |
+| Saves (§9) | Schema version 2. The migration gives old saves the default hours and works out the living pet's two distances from its saved hours. A packet from a device with the older app is migrated the same way before it is read (§12), so the player is asked to update instead of the sync failing |
+
+**Checks (§11)**
+
+- **The promise itself:** for every ruleset, for periods of each length including one across midnight, and for owners from perfect to neglectful, whole lives are simulated, and no event with a sound or a haptic may fall outside the period. The one exception is the answer to the player's own tap, such as a sleeping pet refusing food.
+- The validator rejects a pet whose distances add up to more than 240 minutes, and a CHILD, TEEN or ADULT with `sleepsEarlier` < `lightsWindow`.
+- Scenarios: a change of the period while awake and while asleep, the once-a-day rule, the weekend, a late riser, an egg started at night, a baby at the end of the period, the morning call, a call carried over the night.
+- Merge: a period changed on one device while the other is away gives the same pet on both (§12).
+
+**Left out on purpose**
+
+- **Following the alarm clock.** Android tells apps the time of the next alarm, but each device only knows its own alarms, so the watch and the phone would disagree about when the pet wakes.
+- **Different hours for every day of the week**, and a separate quiet time for notifications. Weekdays and weekend cover the usual week.
+- An evolution row with an `hour` condition can lie outside a player's period and never match. Every pet already has a fallback row, so it still evolves.
+
 ---
 
 ## 8. Interaction: direct touch, retro look everywhere
@@ -846,7 +972,7 @@ flowchart TB
     HOME["Home<br/>pet LCD · need bubble · pixel clock<br/>slide strip (default) or Care button"]
     HOME -- "pet first: tap Care" --> CARE["Care list<br/>one row per group · Status · Settings"]
     STATUS["Status pages<br/>hearts · weight · age · discipline"]
-    SETTINGS["Settings<br/>home layout · sound · haptics · screen look · large pixels · new egg<br/>More → Pause pet"]
+    SETTINGS["Settings<br/>home layout · sound · haptics · screen look · large pixels · new egg<br/>Pet calls · Active period (§7.7)<br/>More → Pause pet"]
     HOME -- "strip: tap Status" --> STATUS
     HOME -- "strip: tap Settings" --> SETTINGS
     CARE -- "tap Status / Settings" --> STATUS & SETTINGS
@@ -881,24 +1007,30 @@ Back from any screen returns towards home; back on home leaves the app. **Home i
 - **Tap the pet** to show a status overlay (hearts, age) for two seconds, with a short reaction scene (§4.6).
 - **No accidental care.** Turning the strip never acts, only tapping the middle item does. In ambient mode the first tap only wakes the screen, and nothing is tappable while dimmed. Destructive actions (new egg) always ask for confirmation. There are no hidden long-press actions.
 
+- **Sizes in use.** `HomeLayout` in `:shared` searches for the largest LCD pixel, up to 8 dp, that clears the strip or button, the clock and the edge. A classic pixel is 7 device pixels on a 450 px round watch and 5 on a 384 px round or 360 px square one with the strip, as in the mockup. With large pixels on the smallest round watch the clock can cover the strip's upper neighbour; tapping still reaches every item.
+- **Leaving with a swipe.** Before Wear OS 6 (API 36) the system's swipe-to-dismiss would take strokes that start anywhere on the screen. The watch app turns it off there and accepts the back swipe only from the left edge. From Wear OS 6 the system's own back gesture is used.
+- **While paused,** the "Paused" banner takes the clock's place above the pet.
+
 Needs are data, written in the shared vocabulary (§5). Rules decide *when* the pet calls; `needs.json` decides *what the player sees and can do about it*:
 
 ```jsonc
 // content/needs.json — listed in priority order; the first active need gets the bubble
 {
-  "hungry": { "when": { "type": "stat", "name": "hunger", "max": 0 },
-              "icon": "food",  "quickActions": ["classic:meal", "classic:snack"], "notify": "need:hungry" },
-  "sick":   { "when": { "type": "flag", "name": "sick" },
-              "icon": "medicine", "quickActions": ["classic:medicine"], "notify": "need:sick" },
   "lights": { "when": { "type": "all", "of": [ { "type": "flag", "name": "asleep" },
                                                { "type": "flag", "name": "lightsOn" } ] },
               "icon": "light", "quickActions": ["classic:lights-off"], "notify": "need:lights" },
-  "dirty":  { "when": { "type": "stat", "name": "poops", "min": 1 },
-              "icon": "flush", "quickActions": ["classic:flush"] },
-  "bored":  { "when": { "type": "stat", "name": "happy", "max": 0 },
-              "icon": "game",  "open": "games", "notify": "need:bored" }
+  // every need below also requires { "type": "flag", "name": "asleep", "is": false }
+  "sick":        { …, "icon": "medicine",   "quickActions": ["classic:medicine"],   "notify": "need:sick" },
+  "misbehaving": { …, "icon": "discipline", "quickActions": ["classic:discipline"], "notify": "need:misbehaving" },
+  "hungry": { "when": { "type": "all", "of": [ { "type": "stat", "name": "hunger", "max": 0 },
+                                               { "type": "flag", "name": "asleep", "is": false } ] },
+              "icon": "food",  "quickActions": ["classic:meal", "classic:snack"], "notify": "need:hungry" },
+  "dirty":  { …, "icon": "flush", "quickActions": ["classic:flush"], "notify": "need:dirty" },
+  "bored":  { …, "icon": "game",  "open": "games", "notify": "need:bored" }
 }
 ```
+
+**The bubble always offers something the pet will accept (decision 2026-12-23).** A sick or misbehaving pet refuses meals and games, so those two needs come before hunger; otherwise a starving, sick pet shows only "hungry" and refuses its food without a reason the player can see. A sleeping pet refuses everything but the lights, so it asks for nothing else; its other needs appear when it wakes. A contract test (`NeedContract`) checks this for every pet in every combination of needs.
 
 `quickActions` name activities; `open` names a screen for needs that can't be met in one tap (a game). A need without `notify` shows the bubble but never notifies; `notify` names the notification text in `content/strings/` (§4.8).
 
@@ -931,8 +1063,10 @@ sequenceDiagram
 - **Acting on an old notification is safe.** `submit` catches up first, so if the pet was already fed, the action is refused exactly as it would be in the app. The notification then updates to show the current state.
 - **Games are not quick actions.** A need whose answer is a game uses `open`: tapping the notification opens the app on that screen.
 - **Retro look, within limits.** Wear OS draws notifications with system UI. We supply a pixel-art large icon (the pet's current LCD frame rendered to a bitmap) and a pixel-style small icon; the text uses the system font.
-- **Permissions.** `POST_NOTIFICATIONS` (Wear OS 4 / API 33 and later) and the exact-alarm permission are requested on a retro onboarding screen at first launch, explaining why. Without them the pet still works; reminders just come later or not at all.
-- **One device notifies.** While a watch with the app is connected, only the watch posts call notifications. The phone posts them only when it can't reach a watch (§12).
+- **The notification buzzes, not the app.** The `pet-calls` channel vibrates with the `attention` pattern, so the system treats a call like any other alert and can light the screen for it. It alerts only when an event with the `attention` haptic happens (§4.5); every other update is posted silently. The reaction player then leaves out its own buzz, so a call is felt once. With haptics off in Settings, calls are posted silently. A call the player swiped away stays away until the pet calls again.
+- **Permissions.** `POST_NOTIFICATIONS` (Wear OS 4 / API 33 and later) is requested on a retro onboarding screen at first launch, explaining why. Exact alarms use `USE_EXACT_ALARM`, which is granted at install on API 33 and later; Android 12 uses `SCHEDULE_EXACT_ALARM`. Google Play allows `USE_EXACT_ALARM` only for alarm and calendar apps, so publishing there would mean going back to asking for it; the app is sideloaded (§3.1).
+- **Blocked calls are visible.** The Settings row **Pet calls** shows whether calls can arrive. If they can't, the onboarding screen appears again, once, unless the player chooses to skip it; tapping the row brings it back. If Android no longer shows its permission dialog, the app opens the system's notification settings instead.
+- **One device notifies.** While a watch that may notify is connected, only the watch posts call notifications. The phone posts them when it can't reach such a watch (§12).
 - **Tile and complication** show the pet as glances and open the app on tap. If tile quick actions are wanted later, they can reuse `QuickActionReceiver`.
 
 ### 8.5 A retro UI kit instead of Material
@@ -986,7 +1120,7 @@ sealed interface GameInput {
 
 ## 10. The fast feedback loop
 
-**Dev panel** (debug builds only, in `:shared`'s `src/debug/` source set, §3.1):
+**Dev panel** (debug builds only, in `:shared`'s `src/debug/` source set, §3.1). It is its own launcher entry, "Digital Pet Dev", so the apps' screens hold no trace of it. The warped clock is saved, so it survives a restart of the app:
 - **Time-warp** ×1 / ×60 / ×600 and **"skip to next event"** (uses `nextEventAt`, §7.2). Real elapsed time is what feeds catch-up, so warping is just a different `Now` for `PetRepository`. The time of day follows the warped clock (§7.1), so warping also reaches bedtime and wake-up.
 - **Time-warp and sync don't mix.** Once time-warp or a `Debug` edit has been used, the device stops syncing, and on its next connection it takes the other device's copy instead of merging. Warped times never reach another device's pet.
 - **Edit state:** pick species, stage and ruleset; set any stat, variable or flag; set the random seed; raise any event. Each edit is an `Action.Debug` sent through `PetRepository.submit` (§7.3).
@@ -1065,13 +1199,15 @@ data class LoggedAction(val action: Action, val now: Now, val deviceId: String)
 
 - **Each device keeps a shared starting point and a log.** With a second device paired, the save holds the base both devices agreed on and every action since then, each stamped with its `Now` and the device it came from. The device's current pet is the base with the log replayed up to now; it is kept up to date as actions happen, so nothing is replayed on every tap.
 - **On reconnect, they swap logs.** `PetSync` sends each device the actions it hasn't seen. `PetRepository` merges them, which makes it an entry point like any other: it catches up, saves, syncs the notification and reschedules. The merge is a pure function in `:core` (`engine/Merge.kt`). It puts all actions in one order (by time, then by UUID) and replays them from the base with `PetSimulation`. The simulation is deterministic, so both devices reach exactly the same pet and the same player record, with no winner.
+- **Pairing.** `PetSync` publishes one `SyncPacket` per device: device id, app version, content hash, save and the shared `Pairing`. The rules are a pure function in `:core` (`engine/Pairing.kt`). If only one device has a pet, that device starts the pairing and the other takes a copy. If both have one, the phone asks which to keep, because it has the bigger screen. The watch app announces the `digital_pet_watch` capability while it is allowed to post notifications and withdraws it otherwise, which is how the phone knows whether a watch that notifies is in reach.
 - **The base moves forward** once both devices have seen an action, and the log drops it. The log stays short while the devices meet regularly.
+- **A merge never swallows a call.** Merging brings the pet up to now, so events can come due inside it, and the alarm merges before it refreshes. The merge reports the events since this device last looked and since the last action of either device, and they are played and notified like those of any other catch-up. A call the player has already answered on the other device is not repeated.
 - **Conflicts are settled by replay.** If both devices did the same thing while apart (both fed the pet), the later action is refused in the merged replay, exactly as if it had been tapped twice on one device. The pet simply updates to the merged state; there is no conflict dialog.
 - **Games** played on either device keep their result. `FinishGame` carries the score, so the merge applies the rewards as played.
 - **One device alone** has no partner and keeps no log (`sync` is null). It runs exactly as before.
 - **Two different pets on first pairing.** If the watch and the phone each have a pet when they first connect, the player is asked which one to keep. The other one's life ends in the player record, marked as released.
 - **Apart for a long time.** If the devices haven't met for 30 days, a log can no longer be merged. On the next connection the copy with the most recent action is kept, and the other device takes a copy of it. This bounds both the log and the cost of a merge.
-- **Notifications.** Each device schedules its own wake-up from its own copy. While a watch with the app is connected, only the watch notifies and buzzes. The phone notifies only when it can't reach a watch, so a phone-only player still gets reminders and a watch wearer gets one buzz, not two.
+- **Notifications.** Each device schedules its own wake-up from its own copy. While a watch that may notify is connected, only the watch notifies and buzzes. The phone notifies when it can't reach such a watch, so a phone-only player still gets reminders and a watch wearer gets one buzz, not two.
 - **Clocks.** Actions are ordered by the clock of the device that made them. A phone and a watch normally agree within seconds, which doesn't change the order of minute-based play.
 - **Same content and code, or no merge.** A replay only matches if both devices run the same content and the same rule code. When they connect, each sends a hash of its content and its app version. If they differ, sync waits and both apps say which one needs updating. This matters while sideloading, because the two apps are installed separately.
 - **Checks.** Merge tests in `:core` require the same result whichever device merges, whatever order the logs arrive in, and whether the logs are merged in one step or several (§11).
@@ -1122,6 +1258,7 @@ This revision adds two things that make networked features easier:
 5. New content, games and rulesets, each as data or one class.
 6. `PetSync` over the Data Layer together with `:mobile` and the merge (§12). The phone runs the pet alone or merged with a watch. There is no phone app before this step.
 7. Peer features (§12).
+8. The active period (§7.7). It doesn't depend on step 7 and was built before it. Gate: the check that no sound or haptic falls outside the period.
 
 ---
 

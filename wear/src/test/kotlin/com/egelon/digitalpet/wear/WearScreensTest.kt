@@ -1,0 +1,256 @@
+package com.egelon.digitalpet.wear
+
+import android.graphics.Bitmap
+import android.os.Looper
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import com.egelon.digitalpet.core.content.GameCue
+import com.egelon.digitalpet.core.model.Action
+import com.egelon.digitalpet.core.model.ActivePeriod
+import com.egelon.digitalpet.core.model.ActivePeriods
+import com.egelon.digitalpet.core.model.DayKind
+import com.egelon.digitalpet.core.model.DebugChange
+import com.egelon.digitalpet.core.model.Stage
+import com.egelon.digitalpet.shared.HomeLayoutKind
+import com.egelon.digitalpet.shared.appGraph
+import com.egelon.digitalpet.shared.ui.Navigator
+import com.egelon.digitalpet.shared.ui.PetViewModel
+import com.egelon.digitalpet.shared.ui.Route
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w225dp-h225dp-round-watch-xhdpi")
+class WearScreensTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val graph = ApplicationProvider.getApplicationContext<WearPetApplication>().appGraph
+    private val navigator = Navigator(mutableStateListOf(Route.Home))
+    private val ambient = mutableStateOf(false)
+    private lateinit var model: PetViewModel
+
+    @Before
+    fun raisePet() = runBlocking {
+        graph.clock = NoonClock
+        graph.updatePreferences { it.copy(welcomed = true, callsDeclined = true) }
+        graph.repository.submit(Action.NewEgg("PIP", UUID.randomUUID().toString()))
+        edit(DebugChange.SetSpecies("classic:child"))
+        listOf("hunger" to 0, "happy" to 9, "poops" to 2, "asleep" to 0, "lightsOn" to 1).forEach { (name, value) ->
+            edit(DebugChange.SetValue(name, value))
+        }
+    }
+
+    private suspend fun edit(change: DebugChange) =
+        graph.repository.submit(Action.Debug(change, UUID.randomUUID().toString()))
+
+    private fun show() {
+        model = PetViewModel(graph)
+        compose.mainClock.autoAdvance = false
+        compose.setContent { WearApp(model, ambient.value, navigator = navigator) }
+        settle()
+    }
+
+    private fun settle() {
+        repeat(12) {
+            Thread.sleep(20)
+            shadowOf(Looper.getMainLooper()).idle()
+            Snapshot.sendApplyNotifications()
+            compose.mainClock.advanceTimeBy(100)
+        }
+    }
+
+    private fun settleUntil(condition: () -> Boolean) {
+        repeat(20) { if (!condition()) settle() }
+        assertTrue(condition())
+    }
+
+    private fun shoot(name: String) {
+        val folder = File("build/screens").apply { mkdirs() }
+        val image = compose.onRoot().captureToImage().asAndroidBitmap()
+        folder.resolve("$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun tour(prefix: String) {
+        show()
+        shoot("$prefix-home")
+        navigator.open(Route.Choice("food"))
+        settle()
+        shoot("$prefix-food")
+        navigator.home()
+        navigator.open(Route.Care)
+        settle()
+        shoot("$prefix-care")
+        navigator.home()
+        navigator.open(Route.Status)
+        settle()
+        shoot("$prefix-status")
+        navigator.home()
+        navigator.open(Route.Settings)
+        settle()
+        shoot("$prefix-settings")
+        navigator.home()
+        navigator.open(Route.AwakeFrom(DayKind.WEEKEND))
+        settle()
+        shoot("$prefix-awake-from")
+        navigator.home()
+        navigator.open(Route.ConfirmNewEgg)
+        settle()
+        shoot("$prefix-new-egg")
+        navigator.home()
+        settle()
+        ambient.value = true
+        settle()
+        shoot("$prefix-ambient")
+    }
+
+    @Test
+    fun `Galaxy Watch5 44 mm`() = tour("watch5")
+
+    @Test
+    @Config(qualifiers = "w192dp-h192dp-round-watch-xhdpi")
+    fun `small round watch`() = tour("small")
+
+    @Test
+    @Config(qualifiers = "w180dp-h180dp-notround-watch-xhdpi")
+    fun `square watch`() = tour("square")
+
+    @Test
+    fun `pet first and paused`() {
+        runBlocking { graph.updatePreferences { it.copy(homeLayout = HomeLayoutKind.PET_FIRST) } }
+        show()
+        shoot("watch5-pet-first")
+        model.pause()
+        settleUntil { graph.repository.snapshot.value?.pet?.isPaused == true }
+        settle()
+        shoot("watch5-paused")
+        compose.onNode(hasContentDescription("Resume") and hasClickAction()).performClick()
+        settleUntil { graph.repository.snapshot.value?.pet?.isPaused == false }
+    }
+
+    @Test
+    fun `large pixels`() {
+        runBlocking { graph.updatePreferences { it.copy(largePixels = true) } }
+        tour("large")
+    }
+
+    @Test
+    fun `a sick and hungry pet asks for medicine`() {
+        runBlocking { edit(DebugChange.SetValue("sickCounter", 0)) }
+        show()
+        shoot("watch5-sick")
+        compose.onNodeWithContentDescription("Feeling sick!").performClick()
+        settleUntil { graph.repository.snapshot.value?.pet?.dosesLeft == 1 }
+    }
+
+    @Test
+    fun `poop jump`() {
+        runBlocking { edit(DebugChange.SetValue("hunger", 9)) }
+        show()
+        navigator.open(Route.Choice("games"))
+        settle()
+        shoot("watch5-games")
+        model.play("classic:poop-jump") { navigator.open(Route.Play("classic:poop-jump")) }
+        settleUntil { model.gamePlay != null }
+        settle()
+        shoot("watch5-poop-jump")
+        val play = requireNotNull(model.gamePlay)
+        val cues = generateSequence { play.tick() ?: GameCue() }.take(600).filter { it.sound != null }.toList()
+        assertEquals(setOf("classic:splat"), cues.map { it.sound }.toSet())
+        settle()
+        shoot("watch5-poop-jump-hits")
+    }
+
+    @Test
+    fun `farewell and names`() {
+        runBlocking { edit(DebugChange.SetStage(Stage.DEAD)) }
+        show()
+        shoot("watch5-farewell")
+        navigator.open(Route.PickName)
+        settle()
+        shoot("watch5-names")
+    }
+
+    @Test
+    fun `the weekend gets its own hours`() {
+        show()
+        navigator.open(Route.Settings)
+        navigator.open(Route.ActiveHours)
+        settle()
+        shoot("watch5-active-period")
+        tap("Weekend")
+        repeat(3) { tap("Later") }
+        shoot("watch5-weekend-from")
+        tap("Ok")
+        repeat(2) { tap("Later") }
+        shoot("watch5-weekend-to")
+        navigator.back()
+        settle()
+        assertEquals(ActivePeriods(), graph.repository.snapshot.value?.pet?.activePeriods)
+        tap("Ok")
+        repeat(3) { tap("Later") }
+        tap("Ok")
+        val weekend = ActivePeriod(10 * 60 + 30, 90)
+        settleUntil { graph.repository.snapshot.value?.pet?.activePeriods == ActivePeriods(weekend = weekend) }
+        assertEquals(Route.ActiveHours, navigator.current)
+        settle()
+        shoot("watch5-active-period-changed")
+    }
+
+    private fun tap(label: String) {
+        compose.onNode(hasContentDescription(label) and hasClickAction()).performClick()
+        settle()
+    }
+
+    @Test
+    fun `welcome`() {
+        runBlocking { graph.updatePreferences { it.copy(welcomed = true, callsDeclined = false) } }
+        show()
+        shoot("watch5-welcome")
+    }
+
+    @Test
+    fun `tapping the middle of the strip opens the food choice and feeding fills the hearts`() {
+        show()
+        compose.onNodeWithContentDescription("Food").performClick()
+        settle()
+        assertEquals(Route.Choice("food"), navigator.current)
+        compose.onNodeWithContentDescription("Meal").performClick()
+        settleUntil { graph.repository.snapshot.value?.pet?.hunger == 4 }
+        settle()
+        shoot("watch5-eating")
+        assertEquals(Route.Home, navigator.current)
+    }
+
+    @Test
+    fun `a game opens and plays`() {
+        show()
+        runBlocking { edit(DebugChange.SetValue("hunger", 9)) }
+        model.play("classic:left-right") { navigator.open(Route.Play("classic:left-right")) }
+        settleUntil { navigator.current == Route.Play("classic:left-right") }
+        settle()
+        shoot("watch5-game")
+    }
+}

@@ -1,0 +1,11 @@
+{
+  "id": "classic:poop",
+  "screen": "classic:lcd",
+  "lengthMs": 2600,
+  "tracks": [
+    { "pet": "sad", "at": [2, 0] },
+    { "effect": "core:shake", "toMs": 1000 },
+    { "prop": "poop.sprite", "at": [26, 12], "frames": [0, 1], "frameMs": 400, "fromMs": 1000 },
+    { "prop": "stink.sprite", "at": [27, 7], "frames": [0, 1], "frameMs": 300, "fromMs": 1400 }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "id": "classic:lights-on",
+  "screen": "classic:lcd",
+  "lengthMs": 1400,
+  "tracks": [
+    { "pet": "idle", "at": [2, 0] },
+    { "prop": "bulb.sprite", "at": [21, 4], "frames": [1], "toMs": 700 },
+    { "prop": "bulb.sprite", "at": [21, 4], "frames": [0], "fromMs": 700 },
+    { "effect": "core:invert", "toMs": 700 }
+  ]
+}

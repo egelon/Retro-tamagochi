@@ -1,0 +1,7 @@
+{
+  "id": "classic:pea-green",
+  "tint": { "dark": "#1c3418", "light": "#b4c47c", "strength": 1.0 },
+  "dotGap": 0.12,
+  "ghosting": 0.3,
+  "scanlines": 0
+}

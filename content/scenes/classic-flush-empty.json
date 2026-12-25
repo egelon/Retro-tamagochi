@@ -1,0 +1,6 @@
+{
+  "id": "classic:flush-empty",
+  "screen": "classic:lcd",
+  "lengthMs": 1600,
+  "tracks": [{"pet": "idle", "at": [8, 0]}, {"effect": "core:wipe", "fromMs": 300}]
+}

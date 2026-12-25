@@ -1,0 +1,7 @@
+{
+  "id": "classic:grey",
+  "tint": { "dark": "#101010", "light": "#e8e8e0", "strength": 0 },
+  "dotGap": 0.08,
+  "ghosting": 0.15,
+  "scanlines": 0
+}

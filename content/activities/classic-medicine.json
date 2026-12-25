@@ -1,0 +1,17 @@
+{
+  "id": "classic:medicine",
+  "menu": { "icon": "medicine", "group": "medicine", "order": 6 },
+  "refuseIf": {
+    "type": "any",
+    "of": [{"type": "flag", "name": "asleep", "is": true}, {"type": "flag", "name": "sick", "is": false}]
+  },
+  "scene": "classic:medicine",
+  "effects": [
+    { "type": "add", "name": "dosesLeft", "by": -1, "min": 0 },
+    {
+      "type": "if",
+      "cond": { "type": "stat", "name": "dosesLeft", "max": 0 },
+      "then": [{"type": "code", "id": "classic:recover"}]
+    }
+  ]
+}

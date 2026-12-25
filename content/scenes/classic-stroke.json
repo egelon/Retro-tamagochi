@@ -1,0 +1,10 @@
+{
+  "id": "classic:stroke",
+  "screen": "classic:lcd",
+  "lengthMs": 2400,
+  "tracks": [
+    { "pet": "happy", "at": [8, 0] },
+    { "prop": "heart.sprite", "at": [1, 8], "moveTo": [1, 0], "frames": [0, 1], "frameMs": 300 },
+    { "prop": "heart.sprite", "at": [25, 6], "moveTo": [25, 0], "frames": [1, 0], "frameMs": 300 }
+  ]
+}

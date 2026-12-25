@@ -1,0 +1,8 @@
+{
+  "id": "classic:lcd",
+  "width": 32,
+  "height": 16,
+  "colors": 4,
+  "palette": ["#e8e8e0", "#a8a8a0", "#585850", "#101010"],
+  "defaultLook": "classic:grey"
+}

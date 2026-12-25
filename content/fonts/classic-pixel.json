@@ -1,0 +1,8 @@
+{
+  "id": "classic:pixel",
+  "sheet": "classic-pixel.sprite",
+  "glyphs": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:!?-+'/%()\"&><=_*;",
+  "height": 5,
+  "spacing": 1,
+  "lineGap": 3
+}

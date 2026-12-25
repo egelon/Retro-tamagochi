@@ -7,7 +7,25 @@ Retro-tamagochi is the repository of **Digital Pet** (`com.egelon.digitalpet`), 
 - **Kotlin** for all code: the watch app, the phone app and the shared core. Do not add Java.
 - **Jetpack Compose** for UI (Compose for Wear OS on the watch), built from the project's own retro UI kit rather than Material visuals.
 - **Gradle Kotlin DSL** (`*.gradle.kts`) with a version catalog for the build.
-- **JSON** (comments and trailing commas allowed) and text `.sprite` files for game content in `content/`. Files and folders are named after their id (`forest:mossling` → `forest-mossling`).
+- **JSON** (the loader accepts comments and trailing commas, but we write no comments, see below) and text `.sprite` files for game content in `content/`. Files and folders are named after their id (`forest:mossling` → `forest-mossling`).
+
+## Project decisions
+
+- **The architecture is the whole specification.** Implement what `docs/architecture.md` describes, based on it and only on it. Do not deviate from it and do not add anything that is not in it.
+- **Two apps, both in Kotlin:** an Android phone app (`:mobile`) and a Wear OS app (`:wear`).
+- **Every debug APK must be built and sent to the chat.** After each change to the apps, run `./gradlew :wear:assembleDebug :mobile:assembleDebug` and send both APK files to the user in the conversation. APKs are never committed.
+- **Do not add comments to the code.** This covers Kotlin, Gradle scripts, XML, JSON content and `.sprite` files. Names and structure carry the meaning; explanations go in `docs/architecture.md`.
+- **The folder structure reflects the architecture.** Create the folders of architecture §3 and §3.1 (`content/`, `core/`, `shared/`, `wear/`, `mobile/` and their packages) and put every piece of code in the folder the architecture gives it.
+- **Subagents may be used** for independent pieces of work.
+
+### Test devices
+
+| Device | App | What it requires |
+|---|---|---|
+| **Samsung Galaxy Z Fold 8** (foldable phone) | `:mobile` | The app must follow the foldable best practices of Google's official developer documentation (developer.android.com, "Large screens and foldables"): never lock the orientation or the aspect ratio, stay resizable and in multi-window, choose the layout from window size classes and not from the device type, react to folding features (hinge, tabletop and book posture) through Jetpack WindowManager, keep content off the hinge, and keep the state when the device folds, unfolds, rotates or resizes |
+| **Samsung Galaxy Watch5, 44 mm** (round, 450×450 px), connected | `:wear` | Everything in architecture §8 at this size. The architecture's reference device, the Watch5 Pro, has the same resolution |
+
+**The app must work in every screen orientation and layout:** cover screen and main screen, folded, half-folded and unfolded, portrait and landscape, split screen and free-form windows.
 
 ## The architecture is mandatory
 
@@ -17,7 +35,7 @@ Retro-tamagochi is the repository of **Digital Pet** (`com.egelon.digitalpet`), 
 
 | Path | What it contains |
 |---|---|
-| `docs/architecture.md` | **The architecture** (binding). §1 goals; §2 overview diagram; §3 repository layout; §4 content formats (pets, activities, games, rulesets, reactions, themes, animation as poses, props, scenes and effects, the pet's screen and its looks, text, sounds); §5 the condition/effect/variable vocabulary; §6 code blocks and `Catalog.kt`; §7 engine and runtime (time, wake-ups, actions, the player record and family tree, pause); §8 interaction design (direct touch, need bubble, quick care from notifications, retro UI kit, game input); §9 save compatibility; §10 dev tools; §11 automatic checks; §12 watch–phone sync (both devices run the pet and their action logs merge) and networking seams; §13 cookbook ("how to add X"); §14 build order; §15 change history |
+| `docs/architecture.md` | **The architecture** (binding). §1 goals; §2 overview diagram; §3 repository layout; §4 content formats (pets, activities, games, rulesets, reactions, themes, animation as poses, props, scenes and effects, the pet's screen and its looks, text, sounds); §5 the condition/effect/variable vocabulary; §6 code blocks and `Catalog.kt`; §7 engine and runtime (time, wake-ups, actions, the player record and family tree, pause, active period); §8 interaction design (direct touch, need bubble, quick care from notifications, retro UI kit, game input); §9 save compatibility; §10 dev tools; §11 automatic checks; §12 watch–phone sync (both devices run the pet and their action logs merge) and networking seams; §13 cookbook ("how to add X"); §14 build order; §15 change history |
 | `docs/mockups/` | Screen mockups on a Galaxy Watch5 Pro: `galaxy-watch5pro.png` and its source `galaxy-watch5pro.html` (open in a browser), and `small-screens.html`, which compares home screen layouts on small round, large round and square watches. Placeholder art; the layout follows architecture §8 |
 | `research/` | Background research, read-only reference. `00-README.md` and `01`–`06`, `10`: how the original toy works (`10-implementation-spec.md` seeds the first rules). `20-wearos-README.md` and `21`–`25`: Wear OS development (languages and architecture, install and debugging, battery and memory, input, phone companion and device specifics) |
 | `content/` | All game content as data: `rulesets/`, `pets/<id>/` (`pet.json` + `.sprite`), `activities/`, `games/<id>/`, `scenes/`, `props/`, `screens/`, `looks/`, `sounds/`, `strings/`, `needs.json`, `names.json`, `reactions.json`, `themes/`, `icons/`, `fonts/` |
@@ -26,7 +44,15 @@ Retro-tamagochi is the repository of **Digital Pet** (`com.egelon.digitalpet`), 
 | `wear/` (`:wear`) | Thin Wear OS app: screens and navigation (with the Wear Compose containers), tile, complication, ambient handling |
 | `mobile/` (`:mobile`) | Thin phone app: screens, optional widget. Runs the pet too, on its own or merged with a watch (architecture §12). Built together with `PetSync` (architecture §14); same `applicationId` and signing key as `:wear` |
 
-The `content/` folder and the Gradle modules do not exist yet. Create them exactly as laid out in architecture §3 and in the build order of §14.
+Steps 1–6 and 8 of the build order (§14) are implemented; step 7 (peer features) is not. Only the `classic` content pack exists.
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `./gradlew :core:test :shared:testDebugUnitTest :wear:testDebugUnitTest :mobile:testDebugUnitTest --parallel` | All tests. The app tests also save a picture of every screen in `wear/build/screens/` and `mobile/build/screens/`; look at them after a UI change |
+| `./gradlew :core:balanceReport` | Balance report |
+| `./gradlew :wear:assembleDebug :mobile:assembleDebug` | Both debug APKs, in `<module>/build/outputs/apk/debug/` |
 
 ### Rules to follow
 
