@@ -22,6 +22,15 @@ class ReactionTest {
     }
 
     @Test
+    fun `a splat is noise that gets duller`() {
+        val samples = Synthesizer.render(TestGame.game.content.sounds.getValue("classic:splat"))
+        fun turns(from: Int, to: Int) = (from + 1 until to).count { samples[it - 1] >= 0 != samples[it] >= 0 }.toDouble() / (to - from)
+        val third = samples.size / 3
+        assertTrue(turns(0, third) > 2 * turns(2 * third, samples.size))
+        assertEquals(samples.toList(), Synthesizer.render(TestGame.game.content.sounds.getValue("classic:splat")).toList())
+    }
+
+    @Test
     fun `a long catch-up shows only the last event of each kind`() {
         val names = listOf(EventName.Called, EventName.Pooped, EventName.Called, EventName.Slept, EventName.Pooped, EventName.Evolved)
         val pet = TestGame.game.simulation.start(Action.NewEgg("PIP", "a"), TestClock(0).now()).state

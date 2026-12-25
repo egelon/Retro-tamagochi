@@ -136,7 +136,7 @@ class PetViewModel(private val graph: AppGraph) : ViewModel() {
         val playing = gamePlay ?: return
         while (playing.result == null) {
             delay(MILLIS_PER_SECOND / MiniGame.TICKS_PER_SECOND)
-            playing.tick()
+            playing.tick()?.let { graph.reactions.play(it) }
             playing.result?.let { submit(Action.FinishGame(playing.gameId, it, newId())) }
         }
     }

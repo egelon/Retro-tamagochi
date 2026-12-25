@@ -1,6 +1,7 @@
 package com.egelon.digitalpet.shared.reaction
 
 import android.app.NotificationManager
+import com.egelon.digitalpet.core.content.GameCue
 import com.egelon.digitalpet.core.content.Haptic
 import com.egelon.digitalpet.core.content.SceneDef
 import com.egelon.digitalpet.core.model.Action
@@ -33,12 +34,20 @@ class ReactionPlayer(private val graph: AppGraph) {
         if (scenes.isNotEmpty()) plays.emit(SceneBatch(scenes, interrupts = outcome.action != null))
         if (silent || isQuiet() || !mayBeHeard(outcome)) return
         val reactions = events.mapNotNull { game.content.reactions[it.name] }
-        val preferences = graph.preferences()
         val haptic = reactions.lastOrNull { it.haptic != null }?.haptic ?: Haptic.CONFIRM.takeIf { cared(outcome) }
-        if (preferences.haptics && haptic != null && !buzzed) buzzer.play(haptic)
-        val sound = reactions.lastOrNull { it.sound != null }?.sound
+        perform(reactions.lastOrNull { it.sound != null }?.sound, haptic.takeUnless { buzzed })
+    }
+
+    suspend fun play(cue: GameCue) {
+        if (!isQuiet()) perform(cue.sound, cue.haptic)
+    }
+
+    private suspend fun perform(sound: String?, haptic: Haptic?) {
+        val preferences = graph.preferences()
+        if (preferences.haptics && haptic != null) buzzer.play(haptic)
         if (graph.soundOn(preferences) && sound != null) {
-            graph.scope.launch { speaker.play(game.content.sounds.getValue(sound)) }
+            val def = graph.content().content.sounds.getValue(sound)
+            graph.scope.launch { speaker.play(def) }
         }
     }
 

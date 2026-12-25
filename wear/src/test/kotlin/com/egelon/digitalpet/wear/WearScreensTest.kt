@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import com.egelon.digitalpet.core.content.GameCue
 import com.egelon.digitalpet.core.model.Action
 import com.egelon.digitalpet.core.model.ActivePeriod
 import com.egelon.digitalpet.core.model.ActivePeriods
@@ -175,6 +176,11 @@ class WearScreensTest {
         settleUntil { model.gamePlay != null }
         settle()
         shoot("watch5-poop-jump")
+        val play = requireNotNull(model.gamePlay)
+        val cues = generateSequence { play.tick() ?: GameCue() }.take(600).filter { it.sound != null }.toList()
+        assertEquals(setOf("classic:splat"), cues.map { it.sound }.toSet())
+        settle()
+        shoot("watch5-poop-jump-hits")
     }
 
     @Test

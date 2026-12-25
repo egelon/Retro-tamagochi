@@ -144,6 +144,11 @@ class Validator(private val content: Content, private val catalog: Catalog = Cat
         check(screen != null, file, "$.screen") { "unknown screen \"${def.screen}\"" }
         def.refuseIf?.let { condition(it, file, "$.refuseIf", Place.SIMULATION) }
         effects(def.rewards, file, "$.rewards", Place.REWARD)
+        val raised = catalog.games.firstOrNull { it.id == def.logic }?.cues.orEmpty()
+        check(def.cues.keys == raised, file, "$.cues") { "must name exactly the cues of the game: $raised" }
+        def.cues.forEach { (name, cue) ->
+            cue.sound?.let { check(it in content.sounds, file, "$.cues.$name.sound") { "unknown sound \"$it\"" } }
+        }
         screen?.let { content.gameSprites[def.id].orEmpty().forEach { (name, sheet) -> sprites(sheet, it, file, name) } }
     }
 

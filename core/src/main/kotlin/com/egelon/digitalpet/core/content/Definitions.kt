@@ -75,7 +75,11 @@ data class GameDef(
     val refuseIf: Condition?,
     val params: JsonObject,
     val rewards: List<Effect>,
+    val cues: Map<String, GameCue> = emptyMap(),
 )
+
+@Serializable
+data class GameCue(val sound: String? = null, val haptic: Haptic? = null)
 
 @Serializable
 data class Globals(
@@ -200,6 +204,9 @@ enum class Wave {
 
     @SerialName("triangle")
     TRIANGLE,
+
+    @SerialName("noise")
+    NOISE,
 }
 
 @Serializable(NoteSerializer::class)

@@ -55,11 +55,13 @@ sealed interface GameInput {
 class GameSetup(val gameId: String, val content: Content)
 
 interface MiniGame<G> : CodeBlock {
+    val cues: Set<String> get() = emptySet()
     fun start(pet: PetState, params: JsonObject, rng: Rng, setup: GameSetup): G
     fun onInput(g: G, input: GameInput): G
     fun onTick(g: G): G
     fun frame(g: G): PixelFrame
     fun result(g: G): GameResult?
+    fun cue(g: G): String? = null
 
     companion object {
         const val TICKS_PER_SECOND = 30

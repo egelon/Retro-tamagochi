@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.egelon.digitalpet.core.catalog.GameInput
+import com.egelon.digitalpet.core.content.GameCue
 import com.egelon.digitalpet.core.engine.GameSession
 import com.egelon.digitalpet.core.model.GameResult
 
@@ -20,10 +21,11 @@ class GamePlay(val gameId: String, private val session: GameSession<*>) {
         show()
     }
 
-    fun tick() {
-        session.tick()
+    fun tick(): GameCue? {
+        val cue = session.tick()
         show()
         result = session.result
+        return cue?.let(session.def.cues::get)
     }
 
     private fun show() {

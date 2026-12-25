@@ -35,7 +35,13 @@ class GameCanvas(private val screen: ScreenDef, private val pet: Pet, private va
         }
     }
 
+    fun PixelFrame.dots(count: Int, row: Int, shade: Int) = repeat(minOf(count, MOST_DOTS)) { index ->
+        this[width - 1 - index * 2, row] = shade
+    }
+
     companion object {
+        private const val MOST_DOTS = 5
+
         fun of(speciesId: String, setup: GameSetup): GameCanvas {
             val def = setup.content.games.getValue(setup.gameId)
             return GameCanvas(

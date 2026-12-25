@@ -18,6 +18,7 @@
 > - 2026-12-23: a third game, **Poop Jump** (§4.3), and falling sick is a call like hunger (§7).
 > - 2026-12-23: calls did not reach the player on the test devices, so nothing may fail silently any more (§7.2, §8.4, §12): the app shows whether calls can arrive and asks again if they can't, exact alarms no longer need a permission from the player, the notification itself vibrates, and the phone notifies when the watch isn't allowed to.
 > - 2026-12-24: **the active period** (§7.7, build step 8): the player chooses the hours in which the pet may be awake, separately for weekdays and the weekend. Outside them it sleeps and never asks for attention. Pets keep their own habits as distances from its edges (`wakesLater`, `sleepsEarlier`), `lightsWindow` is 30 minutes, `Slept` is silent, `Woke` is new, and saves move to schema version 2.
+> - 2026-12-25: **Poop Jump** was far too easy: it now has fifteen poops at uneven distances, points for jumps and against hits, and much tighter timing (§4.3). Games can raise cues with a sound and a haptic (§4.3, §6), first used for the splat, and the synthesizer has a `noise` wave (§4.9).
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -306,7 +307,20 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
 }
 ```
 
-**The first three games** are `classic:left-right`, `classic:higher-lower` and `classic:poop-jump`. In Poop Jump the pet runs in place while poops slide towards it, each faster than the last, and a tap makes it jump; clearing three of five wins. The jump lasts as long as that pet needs to clear that poop plus some `leeway`, both tuned in `params`, so a large adult has the same chance as a baby. A short rest after landing keeps constant tapping from winning.
+**The first three games** are `classic:left-right`, `classic:higher-lower` and `classic:poop-jump`. In Poop Jump the pet runs in place while poops slide towards it, each faster than the last, and a tap makes it jump. The jump lasts as long as that pet needs to clear that poop plus some leeway, so a large adult has the same chance as a baby. A short rest after landing keeps constant tapping from winning.
+
+- **Fifteen poops, three jumps a point** (decision 2026-12-25). Every three poops jumped over, in a row or not, are one success point; every poop touched is one failure point. The score is the successes minus the failures, never below 0, and any score above 0 wins. So twelve clean jumps out of fifteen are needed. The screen shows the successes as dark dots at the top right and the failures as lighter dots under them, at most five.
+- **Uneven distances:** the wait before each poop is drawn from the pet's `Rng`, between `shortestWait` and `longestWait` ticks.
+- **Harder towards the end:** speed and leeway move evenly from `firstSpeed` and `firstLeeway` at the first poop to `lastSpeed` and `lastLeeway` at the last. They are tuned so that a player with good timing wins most games, one with fair timing about half, and one with sloppy timing hardly any; a contract test checks this for every pet.
+- **Touching a poop makes a splat**, a cue of the game (below).
+
+**Cues** are the moments in a game that can be heard or felt. The game's code raises a cue by name (`MiniGame.cue`), and `game.json` says what it does, so changing the sound needs no code:
+
+```jsonc
+"cues": { "splat": { "sound": "classic:splat", "haptic": "reject" } }
+```
+
+They follow the Settings switches for sound and haptics, like every reaction. The validator checks that the file names exactly the cues its game can raise, and that the sounds exist.
 
 Rewards are effects, so changing what a game gives costs no code, and a new game can feed any variable, for example to unlock an evolution.
 
@@ -519,15 +533,16 @@ Notification texts in `needs.json` are keys into `content/strings/` (§4.8). A t
 // content/sounds/classic-call.json
 {
   "id": "classic:call",
-  "wave": "square",                            // square or triangle
+  "wave": "square",                            // square, triangle or noise
   "notes": [ ["E6", 120], ["-", 60], ["E6", 120], ["C6", 240] ]   // [pitch or "-" for a rest, length in ms]
 }
 ```
 
-- **The synthesizer** in `:shared` turns the notes into a short square or triangle wave and plays it with Android's audio output. It needs no audio files and no library.
+- **The synthesizer** in `:shared` turns the notes into a short square, triangle or noise wave and plays it with Android's audio output. It needs no audio files and no library.
+- **Noise** is for splats and thuds: random levels that change twice per period of the note, so a high note hisses and a low one rumbles. The randomness is seeded, so a sound is the same every time.
 - **Off by default on the watch, on by default on the phone** (decision 2026-12-23). The watch speaker is for alerts (24 R2), so on the watch sound is a Settings switch that starts off, and haptics carry the feedback until it is switched on. On the phone sound starts on, and the phone's Settings has a switch to turn it off. Each device keeps its own choice as an app preference, not pet state.
 - **Melodies are our own.** No tune is copied from the original toy (research/00-README §5).
-- The validator checks every pitch name and length, and that each sound named in `reactions.json` exists.
+- The validator checks every pitch name and length, and that each sound named in `reactions.json` or in a game's `cues` exists.
 
 ---
 
@@ -663,11 +678,13 @@ interface ScreenEffect    { val id: String; val colorCounts: Set<Int>; fun apply
 
 interface MiniGame<G> {                      // pure state machine on its own pixel canvas
     val id: String
+    val cues: Set<String>                    // the names cue() can return; empty by default
     fun start(pet: PetState, params: JsonObject, rng: Rng, setup: GameSetup): G   // setup: game id + loaded content
     fun onInput(g: G, input: GameInput): G   // tap at canvas x,y · rotary steps · back (§8.6)
     fun onTick(g: G): G                      // fixed 30 Hz game tick, so games stay deterministic
     fun frame(g: G): PixelFrame              // sized for the screen named in game.json
     fun result(g: G): GameResult?            // null while running; rewards come from game.json
+    fun cue(g: G): String?                   // the cue the last tick raised, if any (§4.3); null by default
 }
 ```
 

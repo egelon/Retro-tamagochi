@@ -218,8 +218,9 @@ class GameSession<G>(
         game = logic.onInput(game, input)
     }
 
-    fun tick() {
+    fun tick(): String? {
         game = logic.onTick(game)
+        return logic.cue(game)
     }
 
     fun frame() = logic.frame(game)
