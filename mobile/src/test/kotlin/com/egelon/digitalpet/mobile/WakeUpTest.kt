@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.egelon.digitalpet.core.model.Action
 import com.egelon.digitalpet.core.model.DebugChange
 import com.egelon.digitalpet.core.model.EventName
+import com.egelon.digitalpet.core.model.MINUTE_MS
 import com.egelon.digitalpet.core.model.Now
 import com.egelon.digitalpet.shared.CallAlarmReceiver
 import com.egelon.digitalpet.shared.PetClock
@@ -74,12 +75,22 @@ class WakeUpTest {
     }
 
     @Test
+    fun `a poop wakes the app and offers to clean it`() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        raise("poopTimer" to 5)
+        wakeUp()
+        assertEquals(listOf("Needs cleaning!"), texts)
+        assertTrue(alerts())
+    }
+
+    @Test
     fun `a dismissed call comes back only when the pet calls again`() {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        raise("hunger" to 1, "hungerTimer" to 5, "poopTimer" to 20)
+        raise("hunger" to 1, "hungerTimer" to 5)
         wakeUp()
         app.getSystemService(NotificationManager::class.java).cancelAll()
-        wakeUp()
+        clock.time += MINUTE_MS
+        runBlocking(Dispatchers.Default) { graph.repository.refresh() }
         assertEquals(emptyList<String>(), texts)
         runBlocking(Dispatchers.Default) { graph.repository.submit(Action.Debug(DebugChange.Raise(EventName.Called), "again")) }
         assertEquals(listOf("Hungry!"), texts)

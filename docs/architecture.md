@@ -20,6 +20,7 @@
 > - 2026-12-24: **the active period** (§7.7, build step 8): the player chooses the hours in which the pet may be awake, separately for weekdays and the weekend. Outside them it sleeps and never asks for attention. Pets keep their own habits as distances from its edges (`wakesLater`, `sleepsEarlier`), `lightsWindow` is 30 minutes, `Slept` is silent, `Woke` is new, and saves move to schema version 2.
 > - 2026-12-25: **Poop Jump** was far too easy: it now has fifteen poops at uneven distances, points for jumps and against hits, and much tighter timing (§4.3). Games can raise cues with a sound and a haptic (§4.3, §6), first used for the splat, and the synthesizer has a `noise` wave (§4.9).
 > - 2026-12-25: calls that never reached the watch: merging the phone's copy could swallow a call that was due at that moment, so a merge now reports it (§12), and a meter calls the minute it runs empty instead of one interval later (§7).
+> - 2026-12-25: a poop is a call too: it sounds, buzzes and notifies, with Clean as its quick action (§7.2, §8.3).
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -776,7 +777,7 @@ Nothing runs in the background, so the pet only moves when something calls `PetR
 **While a pet screen is visible, it calls `refresh()` once a minute.** The ViewModel starts a loop when the screen is at least `STARTED` and stops it when the screen is hidden. Each call is timed to just after the next minute boundary, so the pet changes when the pixel clock does. In ambient mode the system's once-a-minute ambient update calls `refresh()` instead (23 §4). Each refresh is a normal entry point: it catches up, saves, plays reactions, syncs the notification and reschedules the alarm.
 
 **While nothing is visible, one alarm wakes the watch at the next event.** `nextEventAt` returns the time of the next `PetEvent` of **any** kind: a call, bedtime, waking up, a poop, an evolution or death. The alarm calls `refresh()`, which brings the state up to date, so the tile and complication are right when you glance at them.
-- **Whether an event buzzes is data.** On a wake-up, the reaction player plays the event's `haptic` and `sound` from `reactions.json`, as it would in the app, and the Settings switches for sound and haptics still apply. Outside the active period nothing is played, even for a call that was missed in the evening and is only caught up now (§7.7). To make poops silent, give `Pooped` no haptic in `reactions.json`; no code changes.
+- **Whether an event buzzes is data.** On a wake-up, the reaction player plays the event's `haptic` and `sound` from `reactions.json`, as it would in the app, and the Settings switches for sound and haptics still apply. Outside the active period nothing is played, even for a call that was missed in the evening and is only caught up now (§7.7). A poop calls like any other need (decision 2026-12-25); to make poops silent, give `Pooped` no haptic or sound in `reactions.json`; no code changes.
 - **Notifications are separate.** Only needs with `notify` in `needs.json` post a notification (§8.4). An evolution can buzz without leaving a notification behind.
 - **The search is capped at 48 hours.** If nothing happens within 48 simulated hours (for example, the pet has died), `nextEventAt` returns `now` + 48 hours. This bounds the cost on the watch and keeps at least one wake-up every two days. In normal play an event comes much sooner, because the pet goes to bed every day.
 
@@ -1024,7 +1025,7 @@ Needs are data, written in the shared vocabulary (§5). Rules decide *when* the 
   "hungry": { "when": { "type": "all", "of": [ { "type": "stat", "name": "hunger", "max": 0 },
                                                { "type": "flag", "name": "asleep", "is": false } ] },
               "icon": "food",  "quickActions": ["classic:meal", "classic:snack"], "notify": "need:hungry" },
-  "dirty":  { …, "icon": "flush", "quickActions": ["classic:flush"] },
+  "dirty":  { …, "icon": "flush", "quickActions": ["classic:flush"], "notify": "need:dirty" },
   "bored":  { …, "icon": "game",  "open": "games", "notify": "need:bored" }
 }
 ```

@@ -57,7 +57,8 @@
       ]
     },
     "icon": "flush",
-    "quickActions": ["classic:flush"]
+    "quickActions": ["classic:flush"],
+    "notify": "need:dirty"
   },
   "bored": {
     "when": {
