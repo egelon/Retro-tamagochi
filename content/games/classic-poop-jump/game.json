@@ -16,11 +16,11 @@
     "poops": 15,
     "poopsPerPoint": 3,
     "firstSpeed": 26,
-    "lastSpeed": 40,
-    "firstLeeway": 5,
-    "lastLeeway": 1,
-    "shortestWait": 4,
-    "longestWait": 50
+    "lastSpeed": 58,
+    "firstLeeway": 4,
+    "lastLeeway": 0,
+    "shortestWait": 1,
+    "longestWait": 70
   },
   "cues": { "splat": { "sound": "classic:splat", "haptic": "reject" } },
   "rewards": [

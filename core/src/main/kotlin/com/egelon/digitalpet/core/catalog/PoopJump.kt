@@ -17,41 +17,55 @@ data class PoopJumpRules(
     val lastLeeway: Int,
     val shortestWait: Int,
     val longestWait: Int,
-)
+) {
+    fun speedAt(round: Int): Int = between(firstSpeed, lastSpeed, round)
+
+    fun leewayAt(round: Int): Int = between(firstLeeway, lastLeeway, round)
+
+    private fun between(first: Int, last: Int, round: Int): Int = first + (last - first) * round / maxOf(1, poops - 1)
+}
 
 data class PoopJumpState(
     val canvas: GameCanvas,
     val rules: PoopJumpRules,
-    val seed: Long,
-    val wait: Int,
+    val track: List<Int> = emptyList(),
+    val travelled: Int = 0,
     val outcomes: List<Boolean> = emptyList(),
-    val poopTicks: Int = 0,
     val jumpTicks: Int? = null,
     val jumpLength: Int = 0,
     val rest: Int = 0,
     val stumbled: Boolean = false,
     val ticks: Int = 0,
 ) {
-    val isOver: Boolean get() = outcomes.size == rules.poops && !stumbled
-    val isComing: Boolean get() = !isOver && wait == 0
+    val isPast: Boolean get() = outcomes.size == rules.poops
+    val isOver: Boolean get() = isPast && !stumbled && jumpTicks == null
+    val isComing: Boolean get() = !isPast && poopLeft < canvas.width
     val petSize: Pair<Int, Int> get() = canvas.poseSize(PoopJump.JUMPING)
     val poopSize: Pair<Int, Int> get() = canvas.spriteSize(PoopJump.POOP)
-    val round: Int get() = if (stumbled) outcomes.size - 1 else outcomes.size
-    val speed: Int get() = between(rules.firstSpeed, rules.lastSpeed)
-    val leeway: Int get() = between(rules.firstLeeway, rules.lastLeeway)
+    val round: Int get() = (if (stumbled) outcomes.size - 1 else outcomes.size).coerceAtMost(rules.poops - 1)
+    val speed: Int get() = rules.speedAt(round)
+    val leeway: Int get() = rules.leewayAt(round)
     val points: Int get() = outcomes.count { it } / rules.poopsPerPoint
     val hits: Int get() = outcomes.count { !it }
     val score: Int get() = maxOf(0, points - hits)
-    val poopLeft: Int get() = canvas.width - poopTicks * speed / MiniGame.TICKS_PER_SECOND
+    val poopLeft: Int get() = leftOf(round)
     val touchWidth: Int get() = petSize.first + poopSize.first - 2 * (PoopJump.PET_MARGIN + PoopJump.POOP_MARGIN)
+    val hasPassed: Boolean get() = poopLeft + poopSize.first - PoopJump.POOP_MARGIN <= PoopJump.PET_MARGIN
     val isTouching: Boolean
-        get() = poopLeft + PoopJump.POOP_MARGIN < petSize.first - PoopJump.PET_MARGIN &&
-            poopLeft + poopSize.first - PoopJump.POOP_MARGIN > PoopJump.PET_MARGIN
+        get() = poopLeft + PoopJump.POOP_MARGIN < petSize.first - PoopJump.PET_MARGIN && !hasPassed
     val highest: Int get() = (canvas.height - petSize.second).coerceIn(poopSize.second, PoopJump.HIGHEST_JUMP)
     val lift: Int
         get() = jumpTicks?.let { minOf(it * PoopJump.LIFT_PER_TICK, (jumpLength - it) * PoopJump.LIFT_PER_TICK, highest) } ?: 0
+    val poopsOnTrack: List<Int>
+        get() = track.indices.filter { outcomes.getOrNull(it) != false || (stumbled && it == round) }.map(::leftOf)
 
-    private fun between(first: Int, last: Int): Int = first + (last - first) * round / maxOf(1, rules.poops - 1)
+    fun jumpLengthAt(round: Int): Int {
+        val overlap = touchWidth * MiniGame.TICKS_PER_SECOND / rules.speedAt(round) + 1
+        val climb = (poopSize.second + PoopJump.LIFT_PER_TICK - 1) / PoopJump.LIFT_PER_TICK
+        return overlap + rules.leewayAt(round) + 2 * climb
+    }
+
+    private fun leftOf(poop: Int): Int = track[poop] - travelled / MiniGame.TICKS_PER_SECOND
 }
 
 object PoopJump : MiniGame<PoopJumpState> {
@@ -64,7 +78,8 @@ object PoopJump : MiniGame<PoopJumpState> {
     const val POOP_MARGIN = 1
     const val LIFT_PER_TICK = 2
     const val HIGHEST_JUMP = 6
-    private const val REST_TICKS = 6
+    private const val REST_TICKS = 3
+    private const val START_TICKS = 30
     private const val STUMBLE_TICKS = 30
     private const val END_TICKS = 66
     private const val RUNNING_PACE = 2
@@ -81,23 +96,34 @@ object PoopJump : MiniGame<PoopJumpState> {
             shortestWait = number("shortestWait"),
             longestWait = number("longestWait"),
         )
-        return PoopJumpState(GameCanvas.of(pet.species, setup), rules, rng.seed, wait = rules.longestWait)
+        val state = PoopJumpState(GameCanvas.of(pet.species, setup), rules)
+        return state.copy(track = trackOf(state, rng))
+    }
+
+    private fun trackOf(g: PoopJumpState, rng: Rng): List<Int> {
+        val start = g.canvas.width + g.rules.firstSpeed * START_TICKS / MiniGame.TICKS_PER_SECOND
+        return (1 until g.rules.poops).runningFold(start) { left, round ->
+            val range = g.rules.longestWait - g.rules.shortestWait
+            val drawn = rng.nextInt(range + 1)
+            val wait = g.rules.shortestWait + drawn * drawn / maxOf(1, range)
+            val ticks = g.jumpLengthAt(round - 1) + REST_TICKS + wait
+            left + ticks * g.rules.speedAt(round) / MiniGame.TICKS_PER_SECOND + 1
+        }
     }
 
     override fun onInput(g: PoopJumpState, input: GameInput): PoopJumpState {
         if (input !is GameInput.Tap || g.isOver || g.stumbled || g.jumpTicks != null || g.rest > 0) return g
-        val overlap = g.touchWidth * MiniGame.TICKS_PER_SECOND / g.speed + 1
-        val climb = (g.poopSize.second + LIFT_PER_TICK - 1) / LIFT_PER_TICK
-        return g.copy(jumpTicks = 0, jumpLength = overlap + g.leeway + 2 * climb)
+        return g.copy(jumpTicks = 0, jumpLength = g.jumpLengthAt(g.round))
     }
 
     override fun onTick(g: PoopJumpState): PoopJumpState {
         val next = g.copy(ticks = g.ticks + 1)
-        return when {
-            g.isOver -> next
-            g.stumbled -> if (next.ticks < STUMBLE_TICKS) next else nextRound(next.copy(stumbled = false))
+        val moved = when {
+            g.isOver -> return next
+            g.stumbled -> if (next.ticks < STUMBLE_TICKS) next else next.copy(stumbled = false)
             else -> move(land(next))
         }
+        return if (moved.isOver) moved.copy(ticks = 0) else moved
     }
 
     private fun land(g: PoopJumpState): PoopJumpState {
@@ -106,21 +132,14 @@ object PoopJump : MiniGame<PoopJumpState> {
     }
 
     private fun move(g: PoopJumpState): PoopJumpState {
-        if (!g.isComing) return g.copy(wait = g.wait - 1)
-        val next = g.copy(poopTicks = g.poopTicks + 1)
+        val next = g.copy(travelled = g.travelled + g.speed)
         return when {
+            next.isPast -> next
             next.isTouching && next.lift < next.poopSize.second ->
                 next.copy(outcomes = next.outcomes + false, stumbled = true, jumpTicks = null, ticks = 0)
-            next.poopLeft + next.poopSize.first <= 0 -> nextRound(next.copy(outcomes = next.outcomes + true))
+            next.hasPassed -> next.copy(outcomes = next.outcomes + true)
             else -> next
         }
-    }
-
-    private fun nextRound(g: PoopJumpState): PoopJumpState {
-        val rng = Rng(g.seed)
-        val wait = g.rules.shortestWait + rng.nextInt(g.rules.longestWait - g.rules.shortestWait + 1)
-        val next = g.copy(seed = rng.seed, wait = wait, poopTicks = 0)
-        return if (next.isOver) next.copy(ticks = 0) else next
     }
 
     override fun frame(g: PoopJumpState): PixelFrame = g.canvas.run {
@@ -134,7 +153,7 @@ object PoopJump : MiniGame<PoopJumpState> {
                     g.jumpTicks != null -> pet(JUMPING, 0, center, mirrored = true, lift = g.lift)
                     else -> pet("walk", g.ticks * RUNNING_PACE, center, mirrored = true)
                 }
-                if (g.isComing) sprite(POOP, 0, g.poopLeft, height - g.poopSize.second)
+                g.poopsOnTrack.forEach { sprite(POOP, 0, it, height - g.poopSize.second) }
             }
             dots(g.points, row = 0, shade = 3)
             dots(g.hits, row = 2, shade = 2)

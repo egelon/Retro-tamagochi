@@ -4,6 +4,7 @@ import com.egelon.digitalpet.core.TestContent
 import com.egelon.digitalpet.core.catalog.Catalog
 import com.egelon.digitalpet.core.catalog.GameInput
 import com.egelon.digitalpet.core.catalog.GameSetup
+import com.egelon.digitalpet.core.catalog.MiniGame
 import com.egelon.digitalpet.core.catalog.PoopJump
 import com.egelon.digitalpet.core.catalog.PoopJumpState
 import com.egelon.digitalpet.core.model.Action
@@ -37,7 +38,7 @@ class PoopJumpContract {
         val fair = wins(species, spread = 2.5)
         val sloppy = wins(species, spread = 4.0)
         println("poop jump: $species wins $good, $fair and $sloppy of $GAMES with good, fair and sloppy timing")
-        assertTrue("$species: $good, $fair, $sloppy", good >= GAMES * 3 / 4 && fair in GAMES / 5..GAMES * 3 / 4 && sloppy <= GAMES / 5)
+        assertTrue("$species: $good, $fair, $sloppy", good >= GAMES / 2 && fair in GAMES / 6..GAMES / 2 && sloppy <= GAMES / 7)
     }
 
     @Test
@@ -65,12 +66,14 @@ class PoopJumpContract {
 
     @Test
     fun `the poops come at uneven distances`() {
-        val waits = (0 until 20).flatMap { seed ->
-            val seen = mutableMapOf<Int, Int>()
-            play("classic:child", seed) { state -> seen.merge(state.round, if (state.isComing) 0 else 1, Int::plus).let { false } }
-            seen.values
+        val tracks = (0 until 20).map { seed -> play("classic:child", seed) { false } }
+        val close = tracks.sumOf { game -> game.track.zipWithNext().count { (a, b) -> b - a < game.canvas.width } }
+        val pauses = tracks.flatMap { game ->
+            game.track.zipWithNext().mapIndexed { round, (a, b) -> (b - a) * MiniGame.TICKS_PER_SECOND / game.rules.speedAt(round + 1) }
         }
-        assertTrue("${waits.sorted()}", waits.count { it < 15 } > 30 && waits.count { it > 40 } > 30)
+        println("poop jump: $close of ${pauses.size} close together, ${pauses.min()} to ${pauses.max()} ticks apart")
+        assertTrue("$close close together", close >= pauses.size / 10)
+        assertTrue("${pauses.sorted()}", pauses.count { it < 35 } > pauses.size / 10 && pauses.count { it > 75 } > pauses.size / 10)
     }
 
     private fun wins(species: String, spread: Double): Int = (0 until GAMES).count { seed ->
@@ -82,12 +85,15 @@ class PoopJumpContract {
                 poop = it.outcomes.size
                 early = (2 + it.leeway / 2.0 + random.nextGaussian() * spread).toInt()
             }
-            it.isComing && it.poopTicks >= REACTION && ticksToTouch(it) <= early
+            (it.canvas.width - it.poopLeft) * MiniGame.TICKS_PER_SECOND >= REACTION * it.speed && ticksToTouch(it) <= early
         }.score > 0
     }
 
-    private fun ticksToTouch(state: PoopJumpState): Int =
-        generateSequence(state) { it.copy(poopTicks = it.poopTicks + 1) }.takeWhile { !it.isTouching }.take(200).count()
+    private fun ticksToTouch(state: PoopJumpState): Int {
+        val touching = state.petSize.first - PoopJump.PET_MARGIN - PoopJump.POOP_MARGIN - 1
+        val left = (state.track[state.round] - touching) * MiniGame.TICKS_PER_SECOND - state.travelled
+        return maxOf(0, (left + state.speed - 1) / state.speed)
+    }
 
     private fun play(species: String, seed: Int, cues: MutableList<String> = mutableListOf(), tapsNow: (PoopJumpState) -> Boolean): PoopJumpState {
         val egg = TestContent.simulation.start(Action.NewEgg("PIP", "jump"), Now(0, 0)).state
