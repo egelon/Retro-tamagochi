@@ -21,9 +21,9 @@ private const val LOOK_AHEAD = 16
 class RocketContract {
     private val content = TestContent.content
     private val params = content.games.getValue(Rocket.id).params
-    private val left = GameInput.Tap(0, 0)
-    private val right = GameInput.Tap(20, 0)
-    private val moves = mapOf(0 to null, -1 to left, 1 to right)
+    private val up = GameInput.Tap(0, 0)
+    private val down = GameInput.Tap(0, 15)
+    private val moves = mapOf(0 to null, -1 to up, 1 to down)
 
     private fun number(name: String) = params.getValue(name).jsonPrimitive.int
 
@@ -52,23 +52,23 @@ class RocketContract {
             index !in state.hits && !state.isGone(index) && asteroid.tickOf(state.sky.visibleAfter) + reaction(index) <= state.clock
         }
         if (seen.isEmpty()) return 0
-        fun isFree(column: Int, tick: Int) = seen.none {
-            it.column == column && it.fallenAt(tick) in state.sky.touchesAfter until state.sky.goneAfter
+        fun isFree(row: Int, tick: Int) = seen.none {
+            it.row == row && it.flownAt(tick) in state.sky.touchesAfter until state.sky.goneAfter
         }
-        var costs = List(Rocket.COLUMNS) { 0 }
-        var best = List(Rocket.COLUMNS) { 0 }
+        var costs = List(Rocket.ROWS) { 0 }
+        var best = List(Rocket.ROWS) { 0 }
         for (step in LOOK_AHEAD downTo 0) {
             val from = state.clock + step * PRESS_TICKS
-            val options = List(Rocket.COLUMNS) { column ->
-                moves.keys.filter { column + it in 0 until Rocket.COLUMNS }.map { move ->
-                    val crashes = (1..PRESS_TICKS).count { !isFree(column + move, from + it) }
-                    move to costs[column + move] + crashes * 100 + if (move == 0) 0 else 1
+            val options = List(Rocket.ROWS) { row ->
+                moves.keys.filter { row + it in 0 until Rocket.ROWS }.map { move ->
+                    val crashes = (1..PRESS_TICKS).count { !isFree(row + move, from + it) }
+                    move to costs[row + move] + crashes * 100 + if (move == 0) 0 else 1
                 }.minBy { it.second }
             }
             costs = options.map { it.second }
             best = options.map { it.first }
         }
-        return best[state.column]
+        return best[state.row]
     }
 
     @Test
@@ -93,30 +93,30 @@ class RocketContract {
     }
 
     @Test
-    fun `at most two fall at once, mostly one, and speeds and pauses vary`() {
+    fun `at most two fly at once, mostly one, and speeds and pauses vary`() {
         val counts = IntArray(4)
         var together = 0
         var apart = 0
         repeat(GAMES) { seed ->
             play(seed, watch = { state ->
-                counts[state.falling.size]++
-                if (state.falling.size == 2) if (state.falling.distinctBy { it.column }.size == 1) together++ else apart++
+                counts[state.flying.size]++
+                if (state.flying.size == 2) if (state.flying.distinctBy { it.row }.size == 1) together++ else apart++
             }) { null }
         }
         val asteroids = (0 until GAMES).flatMap { start(it).asteroids }
-        println("rocket: ${counts.toList()} ticks with 0, 1, 2 and 3 asteroids; pairs in one column $together, in two $apart")
+        println("rocket: ${counts.toList()} ticks with 0, 1, 2 and 3 asteroids; pairs in one row $together, in two $apart")
         assertEquals(0, counts[3])
         assertTrue(counts[1] > 2 * counts[2] && together > 0 && apart > 0)
         assertEquals((number("slowest")..number("fastest")).toSet(), asteroids.map { it.speed }.toSet())
-        assertEquals(setOf(0, 1, 2), asteroids.map { it.column }.toSet())
+        assertEquals(setOf(0, 1, 2), asteroids.map { it.row }.toSet())
     }
 
     @Test
-    fun `the rocket stops at the sides, by button and by bezel`() {
+    fun `the rocket stops at the top and bottom, by button and by bezel`() {
         val state = start(1)
-        fun after(vararg inputs: GameInput) = inputs.fold(state, Rocket::onInput).column
-        assertEquals(listOf(1, 0, 0, 0), listOf(after(), after(left), after(left, left), after(left, left, left)))
-        assertEquals(listOf(2, 2, 1), listOf(after(right), after(right, right), after(right, right, left)))
+        fun after(vararg inputs: GameInput) = inputs.fold(state, Rocket::onInput).row
+        assertEquals(listOf(1, 0, 0, 0), listOf(after(), after(up), after(up, up), after(up, up, up)))
+        assertEquals(listOf(2, 2, 1), listOf(after(down), after(down, down), after(down, down, up)))
         assertEquals(listOf(2, 0), listOf(after(GameInput.Rotate(2)), after(GameInput.Rotate(-1), GameInput.Rotate(-1))))
     }
 
@@ -124,8 +124,8 @@ class RocketContract {
     fun `every collision takes one try and the third ends the game`() {
         var cues = 0
         val end = play(3, watch = { if (Rocket.cue(it) != null) cues++ }) { state ->
-            val next = state.falling.firstOrNull()?.column ?: state.column
-            if (next < state.column) left else if (next > state.column) right else null
+            val next = state.flying.firstOrNull()?.row ?: state.row
+            if (next < state.row) up else if (next > state.row) down else null
         }
         assertEquals(listOf(3, 0, 3), listOf(end.hits.size, end.triesLeft, cues))
         assertEquals(0, Rocket.result(end)!!.score)

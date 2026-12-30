@@ -193,10 +193,10 @@ class WearScreensTest {
         settle()
         val play = requireNotNull(model.gamePlay)
         repeat(20) { play.tick() }
-        val middle = play.frame
-        compose.onNodeWithContentDescription("Left").performTouchInput { down(center) }
+        val middle = play.frame.toText(4)
+        compose.onNodeWithContentDescription("Up").performTouchInput { down(center) }
         settle()
-        assertNotEquals(middle.toText(4).lines().last(), play.frame.toText(4).lines().last())
+        assertNotEquals(middle.lines()[8].takeLast(7), play.frame.toText(4).lines()[8].takeLast(7))
         shoot("$prefix-rocket")
         val cues = generateSequence { play.tick() ?: GameCue() }.takeWhile { play.result == null }.mapNotNull { it.sound }.toList()
         assertEquals(setOf("classic:crash"), cues.toSet())

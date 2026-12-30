@@ -1,8 +1,0 @@
-{
-  "id": "classic:tall",
-  "width": 21,
-  "height": 30,
-  "colors": 4,
-  "palette": ["#e8e8e0", "#a8a8a0", "#585850", "#101010"],
-  "defaultLook": "classic:grey"
-}

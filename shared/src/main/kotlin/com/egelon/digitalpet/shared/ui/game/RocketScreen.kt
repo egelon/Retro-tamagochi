@@ -33,8 +33,8 @@ import com.egelon.digitalpet.shared.ui.retro.PixelIcon
 import com.egelon.digitalpet.shared.ui.retro.drawPanel
 
 private enum class Side(val icon: String, val label: String) {
-    LEFT("left", "ui:left"),
-    RIGHT("right", "ui:right"),
+    UP("up", "ui:up"),
+    DOWN("down", "ui:down"),
 }
 
 @Composable
@@ -44,16 +44,16 @@ internal fun RocketScreen(play: GamePlay, ui: PetUi, modifier: Modifier, onInput
     val density = LocalDensity.current
     var pressed by remember { mutableStateOf(emptySet<Side>()) }
     val press by rememberUpdatedState { side: Side ->
-        onInput(GameInput.Tap(if (side == Side.LEFT) 0 else screen.width - 1, screen.height - 1))
+        onInput(GameInput.Tap(screen.width / 2, if (side == Side.UP) 0 else screen.height - 1))
     }
     BoxWithConstraints(
         modifier.fillMaxSize().pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) {
                     val changes = awaitPointerEvent().changes
-                    fun sideOf(x: Float) = if (x < size.width / 2f) Side.LEFT else Side.RIGHT
-                    changes.filter { it.changedToDown() }.forEach { press(sideOf(it.position.x)) }
-                    pressed = changes.filter { it.pressed }.map { sideOf(it.position.x) }.toSet()
+                    fun sideOf(y: Float) = if (y < size.height / 2f) Side.UP else Side.DOWN
+                    changes.filter { it.changedToDown() }.forEach { press(sideOf(it.position.y)) }
+                    pressed = changes.filter { it.pressed }.map { sideOf(it.position.y) }.toSet()
                 }
             }
         },
@@ -68,18 +68,14 @@ internal fun RocketScreen(play: GamePlay, ui: PetUi, modifier: Modifier, onInput
         }
         if (layout.isBeside) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                button(Side.LEFT)
                 sky()
-                button(Side.RIGHT)
+                Column { Side.entries.forEach { button(it) } }
             }
         } else {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                button(Side.UP)
                 sky()
-                Row {
-                    Side.entries.forEach { side ->
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { button(side) }
-                    }
-                }
+                button(Side.DOWN)
             }
         }
     }

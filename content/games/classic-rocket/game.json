@@ -2,7 +2,7 @@
   "id": "classic:rocket",
   "logic": "classic:rocket",
   "menu": { "icon": "rocket", "order": 6 },
-  "screen": "classic:tall",
+  "screen": "classic:lcd",
   "inputs": ["tap", "rotate"],
   "refuseIf": {
     "type": "any",
@@ -15,8 +15,8 @@
   "params": {
     "asteroids": 20,
     "tries": 3,
-    "slowest": 18,
-    "fastest": 46,
+    "slowest": 24,
+    "fastest": 60,
     "pairPercent": 45,
     "escapeTicks": 9,
     "shortestWait": 2,

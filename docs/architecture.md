@@ -23,7 +23,7 @@
 > - 2026-12-25: a poop is a call too: it sounds, buzzes and notifies, with Clean as its quick action (§7.2, §8.3).
 > - 2026-12-28: **Poop Jump** was still too easy: all poops now share one moving track, so they can follow each other closely, their distances vary much more, and the speed more than doubles over a game (§4.3).
 > - 2026-12-30: an app that is open never notifies; its needs count as seen (§8.4). Sounds are silent whenever the ringer is off or on vibrate, or the volume is 0 (§4.9).
-> - 2026-12-30: a fourth game, **Rocket** (§4.3), with left and right buttons as the first custom game screen (§6, §8.6). It is drawn on its own tall screen, `classic:tall`, because falling asteroids need more height than the pet's 16 rows; a game may now use any screen with as many colours as its ruleset's (§4.7).
+> - 2026-12-30: a fourth game, **Rocket** (§4.3), with up and down buttons as the first custom game screen (§6, §8.6).
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -319,13 +319,13 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
 - **Harder towards the end:** speed and leeway move evenly from `firstSpeed` and `firstLeeway` at the first poop to `lastSpeed` and `lastLeeway` at the last; the whole track moves at the speed of the next poop to jump. They are tuned so that a player with good timing wins more than half of the games, one with fair timing about a quarter, and one with sloppy timing hardly any; a contract test checks this for every pet.
 - **Touching a poop makes a splat**, a cue of the game (below).
 
-**Rocket** (`classic:rocket`, decision 2026-12-30). Twenty asteroids fall down three columns and a rocket at the bottom dodges them. Left and Right each move it one column; it stops at the sides and never wraps around. The bezel or crown does the same, one column per turn.
+**Rocket** (`classic:rocket`, decision 2026-12-30). Twenty asteroids fly from left to right in three rows and a rocket at the right edge dodges them. Up and Down each move it one row; it stops at the top and bottom row and never wraps around. The bezel or crown does the same, one row per turn, clockwise for down. The play runs sideways because the pet's screen is twice as wide as it is high, which leaves time to see an asteroid coming.
 
 - **Three tries.** A collision costs one try and destroys that asteroid; the third ends the game as a failure. Getting past all twenty with a try left wins. The score is the number of tries left, so any score above 0 wins.
-- **No set pattern:** each asteroid's column, its speed (`slowest` to `fastest`, in pixels a second) and the pause before it (`shortestWait` to `longestWait` ticks) are drawn from the pet's `Rng`.
-- **At most two at once,** in the same column or in two, and most of the time only one. `pairPercent` is how often a second one is sent along; the next asteroid waits until both are gone.
-- **There is always a way out.** One column is always free, and a second asteroid is only sent if there is time to get there: either both are in view for twice `escapeTicks` before the first arrives, or `escapeTicks` lie between them. A contract test plays hundreds of games to check that an attentive player can dodge all twenty.
-- **On the screen:** the top row has one pixel per asteroid (still to come, dodged or hit), and below it are the tries that are left. A collision raises the cue `crash`.
+- **No set pattern:** each asteroid's row, its speed (`slowest` to `fastest`, in pixels a second) and the pause before it (`shortestWait` to `longestWait` ticks) are drawn from the pet's `Rng`.
+- **At most two at once,** in the same row or in two, and most of the time only one. `pairPercent` is how often a second one is sent along; the next asteroid waits until both are gone.
+- **There is always a way out.** One row is always free, and a second asteroid is only sent if there is time to get there: either both are in view for twice `escapeTicks` before the first arrives, or `escapeTicks` lie between them. A contract test plays hundreds of games to check that an attentive player can dodge all twenty.
+- **On the screen:** the top line has one pixel per asteroid (still to come, dodged or hit) and, to the right, the tries that are left. A collision raises the cue `crash`.
 
 **Cues** are the moments in a game that can be heard or felt. The game's code raises a cue by name (`MiniGame.cue`), and `game.json` says what it does, so changing the sound needs no code:
 
@@ -497,11 +497,11 @@ Notification texts in `needs.json` are keys into `content/strings/` (§4.8). A t
 - **The tint** maps each pixel's brightness onto a gradient from `dark` to `light`, then mixes it with the original colour by `strength`. At strength 1 a grey screen becomes green, and a colour screen becomes green as well (like playing a colour game on a green handheld). At 0.2 a colour screen gets a faint warm or cool cast. One idea covers both kinds of screen.
 - **Choosing a look.** Each screen names its `defaultLook`. In Settings the player can pick any look ("Screen look"), and the choice is an app preference, not pet state. A new tint or effect mix is one look file. A new kind of effect (beyond tint, dot gap, ghosting and scanlines) is a small change to `LcdView` in `:shared` plus a field here, which needs an architecture update.
 - **Looks are display only.** They never reach `PixelFrame`, golden frames or the simulation. Screen effects in scenes (§4.6, fade or flash) are different: they are part of the picture and do appear in golden frames.
-- **Each ruleset names its screen** (§4.4), and so does every pet, scene and game (§4.1, §4.3, §4.6). The validator checks that everything a ruleset can reach is drawn for that ruleset's screen. Games are the exception (decision 2026-12-30): a game may use a screen of another size, as long as it has the same number of colours, because the pet's poses still have to be drawn on it. A colour pet therefore lives in a ruleset of its own, and each save keeps its screen through its `rulesetId`.
+- **Each ruleset names its screen** (§4.4), and so does every pet, scene and game (§4.1, §4.3, §4.6). The validator checks that everything a ruleset can reach is drawn for that ruleset's screen. A colour pet therefore lives in a ruleset of its own, and each save keeps its screen through its `rulesetId`.
 - **Sprites store palette numbers, not colours:** `0`–`3` on a 4-colour screen, `0`–`f` on 16, `00`–`ff` on 256.
 - **`PixelFrame` is a screen-sized grid of palette numbers.** The home view, scenes, games and screen effects all work on numbers. Only `LcdView` turns them into colours: palette first, then the look. Golden frames are written with the same characters as sprites. Each screen effect (§6) declares the colour counts it supports, and the validator checks it against every screen that uses it.
 - **Each screen pixel is drawn as a solid square** of device pixels (decision 2026-12-23). `LcdView` picks the largest whole number of device pixels that fits its area, so a low-resolution screen gets big squares and a high-resolution one small squares, and every square is the same size and sharp. A look can then add its dot gap between the squares.
-- **The first screen is the classic one:** `classic:lcd`, 32×16 pixels in four greys, shown with the `classic:grey` look. It stays the pet's only screen until we add a colour one. `classic:tall`, 21×30 in the same four greys, is used by Rocket.
+- **The first screen is the classic one:** `classic:lcd`, 32×16 pixels in four greys, shown with the `classic:grey` look. It stays the only screen until we add a colour one.
 - **Later colour screens** are a screen file plus content drawn for it. 16 colours keep one character per pixel, and 256 colours use two. Beyond 256 colours (direct colour, as on later handhelds) a text format stops being practical; that sprite format, most likely PNG, is decided when we get there. Sprites with their own small palettes (several palettes on one screen) are also left until then.
 - **Names are our own.** Looks are named for what they look like (`pea-green`), not after consoles or other products.
 - The UI kit's icons and font use the same sprite format, coloured by the theme's palette.
@@ -725,7 +725,7 @@ flowchart LR
     R3 -. "Stop: asleep freezes the rest" .-> SCH
 ```
 
-**Custom UI for a game (optional).** By default one generic `GameScreen` shows any game's frames and turns touches, rotary steps and back into `GameInput` (§8.6). A game that needs something the generic screen can't do adds one entry to `GameUiOverrides` in `:shared`: `mapOf("forest:rhythm" to { play, ui, modifier, onInput -> RhythmScreen(play, ui, modifier, onInput) })`. The first one is `RocketScreen`, which adds the left and right buttons.
+**Custom UI for a game (optional).** By default one generic `GameScreen` shows any game's frames and turns touches, rotary steps and back into `GameInput` (§8.6). A game that needs something the generic screen can't do adds one entry to `GameUiOverrides` in `:shared`: `mapOf("forest:rhythm" to { play, ui, modifier, onInput -> RhythmScreen(play, ui, modifier, onInput) })`. The first one is `RocketScreen`, which adds the up and down buttons.
 
 ---
 
@@ -1115,7 +1115,7 @@ sealed interface GameInput {
 - `game.json` declares its screen and inputs (§4.3), and the game draws on that screen's size and colours. The generic `GameScreen` scales it into the display and converts each touch into screen-pixel coordinates. Most games therefore need no UI code.
 - **Every game must be playable with taps alone**; the validator enforces it. Rotary is an optional extra.
 - **Rotary in games:** the watch sends at most one `Rotate` step per bezel detent, and adds up the finer movements of a crown until they make one.
-- **Rocket's buttons:** `RocketScreen` puts them beside the screen, or below it when that gives bigger pixels, as on an upright phone. They act on the press, not on the release, and everything on the left or right half of the display counts as that button, so they can't be missed.
+- **Rocket's buttons:** `RocketScreen` puts them above and below the game, or both at its right side when that gives bigger pixels, as on a phone held sideways. They act on the press, not on the release, and everything on the upper or lower half of the display counts as that button, so they can't be missed.
 - Left/Right becomes "tap the left or right half of the canvas".
 - The contract-test fuzzer (§11) drives each game with random inputs of the kinds it declares.
 

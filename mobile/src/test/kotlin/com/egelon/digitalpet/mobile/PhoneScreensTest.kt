@@ -104,7 +104,7 @@ class PhoneScreensTest {
         settle()
         model.play("classic:rocket") { navigator.open(Route.Play("classic:rocket")) }
         shoot("$prefix-rocket")
-        assertEquals(2, listOf("Left", "Right").sumOf { compose.onAllNodesWithContentDescription(it).fetchSemanticsNodes().size })
+        assertEquals(2, listOf("Up", "Down").sumOf { compose.onAllNodesWithContentDescription(it).fetchSemanticsNodes().size })
         if (fold != null) nothingTouches(fold)
     }
 
