@@ -14,13 +14,15 @@ import com.egelon.digitalpet.core.content.NeedDef
 import com.egelon.digitalpet.core.model.PetState
 import com.egelon.digitalpet.shared.reaction.vibrationPattern
 import com.egelon.digitalpet.shared.ui.retro.PixelBitmaps
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class CallNotifier(private val graph: AppGraph) {
     private val context = graph.context
     private val notifications = NotificationManagerCompat.from(context)
 
-    @Volatile
-    private var posted: String? = null
+    private val syncing = Mutex()
+    private var known: Calls? = null
 
     val isAllowed: Boolean
         get() = hasPermission && notifications.areNotificationsEnabled() &&
@@ -30,22 +32,32 @@ class CallNotifier(private val graph: AppGraph) {
         get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    suspend fun sync(snapshot: PetSnapshot, notifiesHere: Boolean, isCalling: Boolean = false): Boolean {
+    suspend fun sync(snapshot: PetSnapshot, notifiesHere: Boolean, isCalling: Boolean = false): Boolean = syncing.withLock {
         val calls = snapshot.needs.filter { it.second.notify != null }
         val pet = snapshot.pet
         if (pet == null || calls.isEmpty() || !notifiesHere || !isAllowed) {
-            posted = null
+            known = null
             notifications.cancel(ID)
-            return false
+            return@withLock false
         }
         val end = pet.activePeriods.endAfter(snapshot.now)?.let(graph.clock::systemTimeOf)
-        val key = calls.joinToString(prefix = "${pet.lifeId} $end ") { it.first }
-        if (key == posted && !isCalling) return false
+        val current = Calls(pet.lifeId, end, calls.map { it.first }.toSet())
+        if (graph.isOpen) {
+            known = current
+            notifications.cancel(ID)
+            return@withLock false
+        }
+        if (!isCalling && (current == known || current.isPartOf(known) && !isPosted())) {
+            known = current
+            return@withLock false
+        }
         val alerts = isCalling && graph.preferences().haptics
-        if (!post(pet, calls.map { it.second }, alerts, end)) return false
-        posted = key
-        return alerts
+        if (!post(pet, calls.map { it.second }, alerts, end)) return@withLock false
+        known = current
+        alerts
     }
+
+    private fun isPosted(): Boolean = notifications.activeNotifications.any { it.id == ID }
 
     private suspend fun post(pet: PetState, needs: List<NeedDef>, alerts: Boolean, endMs: Long?): Boolean {
         val game = graph.content()
@@ -84,6 +96,11 @@ class CallNotifier(private val graph: AppGraph) {
         homeIntent(graph).apply { if (screen != null) putExtra(OPEN, screen) },
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
+
+    private data class Calls(val lifeId: String, val endMs: Long?, val needs: Set<String>) {
+        fun isPartOf(other: Calls?): Boolean =
+            other != null && lifeId == other.lifeId && endMs == other.endMs && other.needs.containsAll(needs)
+    }
 
     companion object {
         const val OPEN = "open"

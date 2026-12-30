@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.egelon.digitalpet.core.content.GameCue
 import com.egelon.digitalpet.core.model.Action
@@ -30,6 +31,7 @@ import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -182,6 +184,34 @@ class WearScreensTest {
         settle()
         shoot("watch5-poop-jump-hits")
     }
+
+    private fun rocket(prefix: String) {
+        runBlocking { edit(DebugChange.SetValue("hunger", 9)) }
+        show()
+        model.play("classic:rocket") { navigator.open(Route.Play("classic:rocket")) }
+        settleUntil { model.gamePlay != null }
+        settle()
+        val play = requireNotNull(model.gamePlay)
+        repeat(20) { play.tick() }
+        val middle = play.frame
+        compose.onNodeWithContentDescription("Left").performTouchInput { down(center) }
+        settle()
+        assertNotEquals(middle.toText(4).lines().last(), play.frame.toText(4).lines().last())
+        shoot("$prefix-rocket")
+        val cues = generateSequence { play.tick() ?: GameCue() }.takeWhile { play.result == null }.mapNotNull { it.sound }.toList()
+        assertEquals(setOf("classic:crash"), cues.toSet())
+    }
+
+    @Test
+    fun `rocket`() = rocket("watch5")
+
+    @Test
+    @Config(qualifiers = "w192dp-h192dp-round-watch-xhdpi")
+    fun `rocket on a small round watch`() = rocket("small")
+
+    @Test
+    @Config(qualifiers = "w180dp-h180dp-notround-watch-xhdpi")
+    fun `rocket on a square watch`() = rocket("square")
 
     @Test
     fun `farewell and names`() {

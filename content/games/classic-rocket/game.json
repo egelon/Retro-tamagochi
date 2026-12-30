@@ -1,0 +1,38 @@
+{
+  "id": "classic:rocket",
+  "logic": "classic:rocket",
+  "menu": { "icon": "rocket", "order": 6 },
+  "screen": "classic:tall",
+  "inputs": ["tap", "rotate"],
+  "refuseIf": {
+    "type": "any",
+    "of": [
+      { "type": "flag", "name": "asleep", "is": true },
+      { "type": "flag", "name": "sick", "is": true },
+      { "type": "flag", "name": "misbehaving", "is": true }
+    ]
+  },
+  "params": {
+    "asteroids": 20,
+    "tries": 3,
+    "slowest": 18,
+    "fastest": 46,
+    "pairPercent": 45,
+    "escapeTicks": 9,
+    "shortestWait": 2,
+    "longestWait": 22
+  },
+  "cues": { "crash": { "sound": "classic:crash", "haptic": "reject" } },
+  "rewards": [
+    { "type": "add", "name": "weight", "by": -1, "min": 0 },
+    {
+      "type": "if",
+      "cond": { "type": "score", "min": 1 },
+      "then": [
+        { "type": "add", "name": "happy", "by": 4, "max": 15 },
+        { "type": "add", "name": "gamesWon", "by": 1 },
+        { "type": "code", "id": "classic:clearCallIfMetersFilled" }
+      ]
+    }
+  ]
+}

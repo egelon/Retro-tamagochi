@@ -1,6 +1,7 @@
 package com.egelon.digitalpet.mobile
 
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -28,6 +29,7 @@ class MainActivity : ComponentActivity() {
             SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
+        volumeControlStream = AudioManager.STREAM_MUSIC
         if (savedInstanceState == null) asked = intent.getStringExtra(CallNotifier.OPEN)
         setContent {
             val hinges = remember { WindowInfoTracker.getOrCreate(this).windowLayoutInfo(this).map(::hingeOf) }

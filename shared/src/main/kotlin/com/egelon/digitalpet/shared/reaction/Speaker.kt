@@ -1,20 +1,28 @@
 package com.egelon.digitalpet.shared.reaction
 
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
 import android.util.Log
 import com.egelon.digitalpet.core.content.SoundDef
 import kotlinx.coroutines.delay
 
-internal class Speaker {
-    suspend fun play(sound: SoundDef) {
+internal class Speaker(context: Context) {
+    private val audio = context.getSystemService(AudioManager::class.java)
+
+    val isMuted: Boolean
+        get() = audio.ringerMode != AudioManager.RINGER_MODE_NORMAL || STREAMS.any { audio.getStreamVolume(it) == 0 }
+
+    suspend fun play(sound: SoundDef, usage: Int) {
         val samples = Synthesizer.render(sound)
+        if (isMuted) return
         val track = try {
             AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .setUsage(usage)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                         .build(),
                 )
@@ -45,5 +53,6 @@ internal class Speaker {
 
     private companion object {
         const val TAIL_MS = 100L
+        val STREAMS = listOf(AudioManager.STREAM_MUSIC, AudioManager.STREAM_NOTIFICATION)
     }
 }

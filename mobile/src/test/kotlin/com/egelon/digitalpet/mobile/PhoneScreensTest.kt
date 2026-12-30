@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
@@ -98,6 +99,12 @@ class PhoneScreensTest {
         runBlocking { edit(DebugChange.SetValue("hunger", 8)) }
         model.play("classic:higher-lower") { navigator.open(Route.Play("classic:higher-lower")) }
         shoot("$prefix-game")
+        if (fold != null) nothingTouches(fold)
+        navigator.home()
+        settle()
+        model.play("classic:rocket") { navigator.open(Route.Play("classic:rocket")) }
+        shoot("$prefix-rocket")
+        assertEquals(2, listOf("Left", "Right").sumOf { compose.onAllNodesWithContentDescription(it).fetchSemanticsNodes().size })
         if (fold != null) nothingTouches(fold)
     }
 

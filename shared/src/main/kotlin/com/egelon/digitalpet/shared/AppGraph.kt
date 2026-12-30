@@ -1,6 +1,7 @@
 package com.egelon.digitalpet.shared
 
 import android.app.Activity
+import android.app.Application
 import android.content.Context
 import com.egelon.digitalpet.core.model.PetState
 import com.egelon.digitalpet.shared.reaction.ReactionPlayer
@@ -51,6 +52,8 @@ class AppGraph(val context: Context, val profile: AppProfile) {
         appVersion = profile.appVersion,
         afterChange = ::afterChange,
     )
+    private val openApp = OpenApp(profile.homeActivity)
+    val isOpen: Boolean get() = openApp.isOpen
     val alarm = CallAlarm(context)
     val notifier = CallNotifier(this)
     val reactions = ReactionPlayer(this)
@@ -60,6 +63,7 @@ class AppGraph(val context: Context, val profile: AppProfile) {
     private var picture: Any? = null
 
     init {
+        (context.applicationContext as Application).registerActivityLifecycleCallbacks(openApp)
         scope.launch { reload() }
     }
 

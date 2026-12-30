@@ -22,6 +22,8 @@
 > - 2026-12-25: calls that never reached the watch: merging the phone's copy could swallow a call that was due at that moment, so a merge now reports it (§12), and a meter calls the minute it runs empty instead of one interval later (§7).
 > - 2026-12-25: a poop is a call too: it sounds, buzzes and notifies, with Clean as its quick action (§7.2, §8.3).
 > - 2026-12-28: **Poop Jump** was still too easy: all poops now share one moving track, so they can follow each other closely, their distances vary much more, and the speed more than doubles over a game (§4.3).
+> - 2026-12-30: an app that is open never notifies; its needs count as seen (§8.4). Sounds are silent whenever the ringer is off or on vibrate, or the volume is 0 (§4.9).
+> - 2026-12-30: a fourth game, **Rocket** (§4.3), with left and right buttons as the first custom game screen (§6, §8.6). It is drawn on its own tall screen, `classic:tall`, because falling asteroids need more height than the pet's 16 rows; a game may now use any screen with as many colours as its ruleset's (§4.7).
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -176,8 +178,8 @@ The rule of thumb: **a designer works only in `content/`**, and a programmer add
 The apps are thin: they hold screen layouts and the parts of Android that exist on only one device. A decision about the pet written in `:wear` or `:mobile` belongs in `:shared` or `:core` instead.
 
 ```
-shared/src/main/…      AppGraph · PetRepository + DataStore · CallAlarm · CallNotifier · QuickActionReceiver ·
-                       BootReceiver · ViewModels · GameScreen + GameUiOverrides · reaction player · ui/retro/ (the kit)
+shared/src/main/…      AppGraph · OpenApp · PetRepository + DataStore · CallAlarm · CallNotifier · QuickActionReceiver ·
+                       BootReceiver · ViewModels · GameScreen + GameUiOverrides (RocketScreen) · reaction player · ui/retro/ (the kit)
 shared/src/main/AndroidManifest.xml   declares the alarm, boot and quick-action receivers once for both apps
 shared/src/debug/…     the dev panel (debug builds only)
                        packages: reaction/ (synthesizer, speaker, buzzer, player) · sync/ (PetSync) ·
@@ -310,12 +312,20 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
 }
 ```
 
-**The first three games** are `classic:left-right`, `classic:higher-lower` and `classic:poop-jump`. In Poop Jump the pet runs in place while poops slide towards it, each faster than the last, and a tap makes it jump. The jump lasts as long as that pet needs to clear that poop plus some leeway, so a large adult has the same chance as a baby. A short rest after landing keeps constant tapping from winning.
+**The first four games** are `classic:left-right`, `classic:higher-lower`, `classic:poop-jump` and `classic:rocket`. In Poop Jump the pet runs in place while poops slide towards it, each faster than the last, and a tap makes it jump. The jump lasts as long as that pet needs to clear that poop plus some leeway, so a large adult has the same chance as a baby. A short rest after landing keeps constant tapping from winning.
 
 - **Fifteen poops, three jumps a point** (decision 2026-12-25). Every three poops jumped over, in a row or not, are one success point; every poop touched is one failure point. The score is the successes minus the failures, never below 0, and any score above 0 wins. So twelve clean jumps out of fifteen are needed. The screen shows the successes as dark dots at the top right and the failures as lighter dots under them, at most five.
 - **Uneven distances** (decision 2026-12-28): all poops lie on one track that moves under the pet, so several can be on the screen at once. The distance to the next poop is what one jump and its rest need, plus a wait drawn from the pet's `Rng` between `shortestWait` and `longestWait` ticks. Short waits are drawn more often than long ones (the draw is squared), which gives quick bursts with a long lull now and then. A clean run is always possible.
 - **Harder towards the end:** speed and leeway move evenly from `firstSpeed` and `firstLeeway` at the first poop to `lastSpeed` and `lastLeeway` at the last; the whole track moves at the speed of the next poop to jump. They are tuned so that a player with good timing wins more than half of the games, one with fair timing about a quarter, and one with sloppy timing hardly any; a contract test checks this for every pet.
 - **Touching a poop makes a splat**, a cue of the game (below).
+
+**Rocket** (`classic:rocket`, decision 2026-12-30). Twenty asteroids fall down three columns and a rocket at the bottom dodges them. Left and Right each move it one column; it stops at the sides and never wraps around. The bezel or crown does the same, one column per turn.
+
+- **Three tries.** A collision costs one try and destroys that asteroid; the third ends the game as a failure. Getting past all twenty with a try left wins. The score is the number of tries left, so any score above 0 wins.
+- **No set pattern:** each asteroid's column, its speed (`slowest` to `fastest`, in pixels a second) and the pause before it (`shortestWait` to `longestWait` ticks) are drawn from the pet's `Rng`.
+- **At most two at once,** in the same column or in two, and most of the time only one. `pairPercent` is how often a second one is sent along; the next asteroid waits until both are gone.
+- **There is always a way out.** One column is always free, and a second asteroid is only sent if there is time to get there: either both are in view for twice `escapeTicks` before the first arrives, or `escapeTicks` lie between them. A contract test plays hundreds of games to check that an attentive player can dodge all twenty.
+- **On the screen:** the top row has one pixel per asteroid (still to come, dodged or hit), and below it are the tries that are left. A collision raises the cue `crash`.
 
 **Cues** are the moments in a game that can be heard or felt. The game's code raises a cue by name (`MiniGame.cue`), and `game.json` says what it does, so changing the sound needs no code:
 
@@ -487,11 +497,11 @@ Notification texts in `needs.json` are keys into `content/strings/` (§4.8). A t
 - **The tint** maps each pixel's brightness onto a gradient from `dark` to `light`, then mixes it with the original colour by `strength`. At strength 1 a grey screen becomes green, and a colour screen becomes green as well (like playing a colour game on a green handheld). At 0.2 a colour screen gets a faint warm or cool cast. One idea covers both kinds of screen.
 - **Choosing a look.** Each screen names its `defaultLook`. In Settings the player can pick any look ("Screen look"), and the choice is an app preference, not pet state. A new tint or effect mix is one look file. A new kind of effect (beyond tint, dot gap, ghosting and scanlines) is a small change to `LcdView` in `:shared` plus a field here, which needs an architecture update.
 - **Looks are display only.** They never reach `PixelFrame`, golden frames or the simulation. Screen effects in scenes (§4.6, fade or flash) are different: they are part of the picture and do appear in golden frames.
-- **Each ruleset names its screen** (§4.4), and so does every pet, scene and game (§4.1, §4.3, §4.6). The validator checks that everything a ruleset can reach is drawn for that ruleset's screen. A colour pet therefore lives in a ruleset of its own, and each save keeps its screen through its `rulesetId`.
+- **Each ruleset names its screen** (§4.4), and so does every pet, scene and game (§4.1, §4.3, §4.6). The validator checks that everything a ruleset can reach is drawn for that ruleset's screen. Games are the exception (decision 2026-12-30): a game may use a screen of another size, as long as it has the same number of colours, because the pet's poses still have to be drawn on it. A colour pet therefore lives in a ruleset of its own, and each save keeps its screen through its `rulesetId`.
 - **Sprites store palette numbers, not colours:** `0`–`3` on a 4-colour screen, `0`–`f` on 16, `00`–`ff` on 256.
 - **`PixelFrame` is a screen-sized grid of palette numbers.** The home view, scenes, games and screen effects all work on numbers. Only `LcdView` turns them into colours: palette first, then the look. Golden frames are written with the same characters as sprites. Each screen effect (§6) declares the colour counts it supports, and the validator checks it against every screen that uses it.
 - **Each screen pixel is drawn as a solid square** of device pixels (decision 2026-12-23). `LcdView` picks the largest whole number of device pixels that fits its area, so a low-resolution screen gets big squares and a high-resolution one small squares, and every square is the same size and sharp. A look can then add its dot gap between the squares.
-- **The first screen is the classic one:** `classic:lcd`, 32×16 pixels in four greys, shown with the `classic:grey` look. It stays the only screen until we add a colour one.
+- **The first screen is the classic one:** `classic:lcd`, 32×16 pixels in four greys, shown with the `classic:grey` look. It stays the pet's only screen until we add a colour one. `classic:tall`, 21×30 in the same four greys, is used by Rocket.
 - **Later colour screens** are a screen file plus content drawn for it. 16 colours keep one character per pixel, and 256 colours use two. Beyond 256 colours (direct colour, as on later handhelds) a text format stops being practical; that sprite format, most likely PNG, is decided when we get there. Sprites with their own small palettes (several palettes on one screen) are also left until then.
 - **Names are our own.** Looks are named for what they look like (`pea-green`), not after consoles or other products.
 - The UI kit's icons and font use the same sprite format, coloured by the theme's palette.
@@ -544,6 +554,7 @@ Notification texts in `needs.json` are keys into `content/strings/` (§4.8). A t
 - **The synthesizer** in `:shared` turns the notes into a short square, triangle or noise wave and plays it with Android's audio output. It needs no audio files and no library.
 - **Noise** is for splats and thuds: random levels that change twice per period of the note, so a high note hisses and a low one rumbles. The randomness is seeded, so a sound is the same every time.
 - **Off by default on the watch, on by default on the phone** (decision 2026-12-23). The watch speaker is for alerts (24 R2), so on the watch sound is a Settings switch that starts off, and haptics carry the feedback until it is switched on. On the phone sound starts on, and the phone's Settings has a switch to turn it off. Each device keeps its own choice as an app preference, not pet state.
+- **Silent means silent** (decision 2026-12-30). `Speaker` plays nothing while the device is set to silent or vibrate, or while its media or notification volume is 0. This goes for every sound, in games and outside them, on both devices. While the app is open its sounds use the media volume, which the volume keys then change; with the app closed they use the notification volume. Haptics are not affected.
 - **Melodies are our own.** No tune is copied from the original toy (research/00-README §5).
 - The validator checks every pitch name and length, and that each sound named in `reactions.json` or in a game's `cues` exists.
 
@@ -664,7 +675,7 @@ object Catalog {
     val schedulerChecks = listOf(Bedtime, Death, Evolution, Poop, Sickness, Hunger, Happy,
                                  Discipline, CallTimeouts)
     val activities = listOf(DisciplineActivity, LightsActivity)     // the ones data can't express
-    val games = listOf(LeftRight, HigherLower, PoopJump)
+    val games = listOf(LeftRight, HigherLower, PoopJump, Rocket)
     val conditions = listOf(FullMoon)
     val effects = listOf(ClearCallIfMetersFilled)
     val screenEffects = listOf(Fade, Wipe, Invert, Flash, Shake)  // used by scenes (§4.6)
@@ -714,7 +725,7 @@ flowchart LR
     R3 -. "Stop: asleep freezes the rest" .-> SCH
 ```
 
-**Custom UI for a game (optional).** By default one generic `GameScreen` shows any game's frames and turns touches, rotary steps and back into `GameInput` (§8.6). A game that needs something the generic screen can't do adds one entry to `GameUiOverrides` in `:shared`: `mapOf("forest:rhythm" to { g -> RhythmScreen(g) })`.
+**Custom UI for a game (optional).** By default one generic `GameScreen` shows any game's frames and turns touches, rotary steps and back into `GameInput` (§8.6). A game that needs something the generic screen can't do adds one entry to `GameUiOverrides` in `:shared`: `mapOf("forest:rhythm" to { play, ui, modifier, onInput -> RhythmScreen(play, ui, modifier, onInput) })`. The first one is `RocketScreen`, which adds the left and right buttons.
 
 ---
 
@@ -1065,6 +1076,7 @@ sequenceDiagram
 - **Games are not quick actions.** A need whose answer is a game uses `open`: tapping the notification opens the app on that screen.
 - **Retro look, within limits.** Wear OS draws notifications with system UI. We supply a pixel-art large icon (the pet's current LCD frame rendered to a bitmap) and a pixel-style small icon; the text uses the system font.
 - **The notification buzzes, not the app.** The `pet-calls` channel vibrates with the `attention` pattern, so the system treats a call like any other alert and can light the screen for it. It alerts only when an event with the `attention` haptic happens (§4.5); every other update is posted silently. The reaction player then leaves out its own buzz, so a call is felt once. With haptics off in Settings, calls are posted silently. A call the player swiped away stays away until the pet calls again.
+- **An open app never notifies** (decision 2026-12-30). While the app's screen is visible, `CallNotifier` posts nothing and removes what it had posted: the player sees the needs in the bubble, and a new call sounds and buzzes in the app. This holds per device, on the watch and the phone alike. The needs that were showing count as seen, so closing the app doesn't post them either; they come back when the pet calls again. `OpenApp` knows whether the home activity is started. The dev panel doesn't count, so calls can be tested from it.
 - **Permissions.** `POST_NOTIFICATIONS` (Wear OS 4 / API 33 and later) is requested on a retro onboarding screen at first launch, explaining why. Exact alarms use `USE_EXACT_ALARM`, which is granted at install on API 33 and later; Android 12 uses `SCHEDULE_EXACT_ALARM`. Google Play allows `USE_EXACT_ALARM` only for alarm and calendar apps, so publishing there would mean going back to asking for it; the app is sideloaded (§3.1).
 - **Blocked calls are visible.** The Settings row **Pet calls** shows whether calls can arrive. If they can't, the onboarding screen appears again, once, unless the player chooses to skip it; tapping the row brings it back. If Android no longer shows its permission dialog, the app opens the system's notification settings instead.
 - **One device notifies.** While a watch that may notify is connected, only the watch posts call notifications. The phone posts them when it can't reach such a watch (§12).
@@ -1102,6 +1114,8 @@ sealed interface GameInput {
 
 - `game.json` declares its screen and inputs (§4.3), and the game draws on that screen's size and colours. The generic `GameScreen` scales it into the display and converts each touch into screen-pixel coordinates. Most games therefore need no UI code.
 - **Every game must be playable with taps alone**; the validator enforces it. Rotary is an optional extra.
+- **Rotary in games:** the watch sends at most one `Rotate` step per bezel detent, and adds up the finer movements of a crown until they make one.
+- **Rocket's buttons:** `RocketScreen` puts them beside the screen, or below it when that gives bigger pixels, as on an upright phone. They act on the press, not on the release, and everything on the left or right half of the display counts as that button, so they can't be missed.
 - Left/Right becomes "tap the left or right half of the canvas".
 - The contract-test fuzzer (§11) drives each game with random inputs of the kinds it declares.
 

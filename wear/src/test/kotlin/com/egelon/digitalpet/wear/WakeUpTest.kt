@@ -23,6 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowAlarmManager
@@ -130,6 +131,32 @@ class WakeUpTest {
         val posted = app.getSystemService(NotificationManager::class.java).activeNotifications.single().notification
         val end = System.currentTimeMillis() + posted.timeoutAfter
         assertEquals(NOON_MS + ACTIVE_AFTERNOON_MS, end.toDouble(), 10_000.0)
+    }
+
+    @Test
+    fun `an open app never notifies, not even for the needs that are left`() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        raise("hunger" to 1, "hungerTimer" to 5, "poops" to 2, "happy" to 0)
+        wakeUp()
+        assertEquals(1, texts.size)
+        val screen = Robolectric.buildActivity(MainActivity::class.java).start()
+        assertTrue(graph.isOpen)
+        runBlocking(Dispatchers.Default) {
+            graph.repository.refresh()
+            assertEquals(emptyList<String>(), texts)
+            graph.repository.submit(Action.Do("classic:meal", "meal"))
+            assertEquals(emptyList<String>(), texts)
+            graph.repository.submit(Action.Debug(DebugChange.Raise(EventName.Called), "open"))
+            assertEquals(emptyList<String>(), texts)
+        }
+        screen.stop()
+        assertFalse(graph.isOpen)
+        runBlocking(Dispatchers.Default) {
+            graph.repository.submit(Action.Do("classic:flush", "flush"))
+            assertEquals(emptyList<String>(), texts)
+            graph.repository.submit(Action.Debug(DebugChange.Raise(EventName.Called), "closed"))
+        }
+        assertEquals(listOf("Bored!"), texts)
     }
 
     private fun alerts(): Boolean {

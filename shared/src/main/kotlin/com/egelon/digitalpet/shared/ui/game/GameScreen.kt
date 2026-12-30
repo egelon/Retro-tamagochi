@@ -23,6 +23,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.egelon.digitalpet.core.catalog.GameInput
+import com.egelon.digitalpet.core.catalog.Rocket
 import com.egelon.digitalpet.core.model.heartsOf
 import com.egelon.digitalpet.shared.ui.PetUi
 import com.egelon.digitalpet.shared.ui.PetViewModel
@@ -36,7 +37,9 @@ import com.egelon.digitalpet.shared.ui.retro.lcdPixelFor
 import com.egelon.digitalpet.shared.ui.retro.pixels
 
 object GameUiOverrides {
-    val screens: Map<String, @Composable (GamePlay, onInput: (GameInput) -> Unit) -> Unit> = emptyMap()
+    val screens: Map<String, @Composable (GamePlay, PetUi, Modifier, onInput: (GameInput) -> Unit) -> Unit> = mapOf(
+        Rocket.id to { play, ui, modifier, onInput -> RocketScreen(play, ui, modifier, onInput) },
+    )
 }
 
 @Composable
@@ -51,7 +54,7 @@ fun GameScreen(model: PetViewModel, ui: PetUi, modifier: Modifier = Modifier, on
     val override = GameUiOverrides.screens[play.gameId]
     when {
         play.result != null -> ResultScreen(play, ui, modifier, onLeave)
-        override != null -> override(play, model::input)
+        override != null -> override(play, ui, modifier, model::input)
         else -> GameCanvas(play, ui, modifier, model::input)
     }
 }

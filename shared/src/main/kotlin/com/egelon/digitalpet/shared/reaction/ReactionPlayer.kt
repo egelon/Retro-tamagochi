@@ -1,6 +1,7 @@
 package com.egelon.digitalpet.shared.reaction
 
 import android.app.NotificationManager
+import android.media.AudioAttributes
 import com.egelon.digitalpet.core.content.GameCue
 import com.egelon.digitalpet.core.content.Haptic
 import com.egelon.digitalpet.core.content.SceneDef
@@ -21,7 +22,7 @@ data class ScenePlay(val scene: SceneDef, val species: String, val speciesBefore
 class SceneBatch(val plays: List<ScenePlay>, val interrupts: Boolean)
 
 class ReactionPlayer(private val graph: AppGraph) {
-    private val speaker = Speaker()
+    private val speaker = Speaker(graph.context)
     private val buzzer = Buzzer(graph.context)
     private val notifications = graph.context.getSystemService(NotificationManager::class.java)
     private val plays = MutableSharedFlow<SceneBatch>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -47,7 +48,8 @@ class ReactionPlayer(private val graph: AppGraph) {
         if (preferences.haptics && haptic != null) buzzer.play(haptic)
         if (graph.soundOn(preferences) && sound != null) {
             val def = graph.content().content.sounds.getValue(sound)
-            graph.scope.launch { speaker.play(def) }
+            val usage = if (graph.isOpen) AudioAttributes.USAGE_GAME else AudioAttributes.USAGE_NOTIFICATION
+            graph.scope.launch { speaker.play(def, usage) }
         }
     }
 

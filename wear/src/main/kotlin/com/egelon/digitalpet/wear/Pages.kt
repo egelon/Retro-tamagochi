@@ -12,6 +12,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -34,6 +38,7 @@ import com.egelon.digitalpet.shared.ui.game.GameScreen
 import com.egelon.digitalpet.shared.ui.retro.LocalRetro
 import com.egelon.digitalpet.shared.ui.retro.PixelClock
 import com.egelon.digitalpet.shared.ui.retro.pixels
+import kotlin.math.abs
 import kotlin.math.sign
 
 @Composable
@@ -58,9 +63,14 @@ fun StatusPager(ui: PetUi) {
 fun GamePage(route: Route.Play, ui: PetUi, model: PetViewModel, navigator: Navigator) {
     DisposableEffect(Unit) { onDispose { if (navigator.current != route) model.leaveGame() } }
     val turns = GameInputKind.ROTATE in ui.game.content.games.getValue(route.gameId).inputs
+    var turned by remember { mutableFloatStateOf(0f) }
     val modifier = if (turns) {
         Modifier.onRotaryScrollEvent {
-            model.input(GameInput.Rotate(sign(it.verticalScrollPixels).toInt()))
+            turned += it.verticalScrollPixels
+            if (abs(turned) >= TURN_PX) {
+                model.input(GameInput.Rotate(sign(turned).toInt()))
+                turned = 0f
+            }
             true
         }.requestFocusOnHierarchyActive().focusable()
     } else {
@@ -102,3 +112,4 @@ fun AmbientScreen(ui: PetUi, now: Now) {
 
 private const val MILLIS_PER_MINUTE = 60_000L
 private const val SHIFTS = 3
+private const val TURN_PX = 48f

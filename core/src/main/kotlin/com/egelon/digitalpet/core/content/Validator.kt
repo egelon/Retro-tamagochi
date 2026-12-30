@@ -177,7 +177,10 @@ class Validator(private val content: Content, private val catalog: Catalog = Cat
                 .forEach { screens(it.screen, def, "scenes/${ContentLoader.fileName(it.id)}.json") }
         }
         selected(def.games, content.games.keys, file, "$.games").forEach { id ->
-            screens(content.games.getValue(id).screen, def, "games/${ContentLoader.fileName(id)}/game.json")
+            val colors = content.screens[content.games.getValue(id).screen]?.colors
+            check(colors == content.screens[def.screen]?.colors, "games/${ContentLoader.fileName(id)}/game.json", "$.screen") {
+                "needs as many colours as \"${def.screen}\", the screen of ${def.id}"
+            }
         }
         val allReached = content.rulesets.values.flatMap { reachable(it.start) }.toSet()
         content.pets.keys.filter { it !in allReached }.forEach {
