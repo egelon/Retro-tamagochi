@@ -44,7 +44,7 @@ class MergeContract {
             3 -> Action.Do("classic:lights-off", uuid)
             4 -> Action.FinishGame("classic:left-right", GameResult(random.nextInt(6)), uuid)
             5 -> Action.StartGame("classic:left-right", uuid)
-            6 -> if (random.nextInt(6) == 0) Action.NewEgg("ZED", uuid) else Action.Do("classic:discipline", uuid)
+            6 -> if (random.nextInt(6) == 0) Action.NewEgg("ZED", uuid, TestContent.content.rulesets.keys.random(random)) else Action.Do("classic:discipline", uuid)
             7 -> Action.SetActivePeriod(
                 DayKind.entries.random(random),
                 ActivePeriod.DEFAULT.startingAt(random.nextInt(48) * ActivePeriod.STEP),

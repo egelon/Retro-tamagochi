@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
 import com.egelon.digitalpet.core.content.NeedDef
+import com.egelon.digitalpet.core.pixel.HomeView
 import com.egelon.digitalpet.shared.HomeLayoutKind
 import com.egelon.digitalpet.shared.ui.Navigator
 import com.egelon.digitalpet.shared.ui.PetMenu
@@ -124,13 +125,14 @@ fun FarewellScreen(ui: PetUi, model: PetViewModel, navigator: Navigator, list: L
 private fun BoxWithConstraintsScope.homeLayout(ui: PetUi, kind: HomeLayoutKind, careColumns: Int): HomeLayout {
     val kit = LocalRetro.current
     val density = LocalDensity.current.density
-    val screen = ui.game.screenOf(ui.snapshot.pet)
-    return remember(ui.game, kind, careColumns, kit.pixel, constraints, density) {
+    val art = ui.game.artOf(ui.snapshot.pet)
+    return remember(art, kind, careColumns, kit.pixel, constraints, density) {
         HomeLayout.of(
             kind = kind,
             face = WatchFace(constraints.maxWidth, constraints.maxHeight, density, kit.isRound),
-            columns = screen.width,
-            rows = screen.height,
+            columns = art.screen.width,
+            rows = art.screen.height,
+            margin = HomeView.MIN_LEFT * art.scale,
             clockWidth = kit.font.width("00:00") * kit.pixel,
             clockHeight = kit.font.height * kit.pixel,
             careWidth = careColumns * kit.pixel,

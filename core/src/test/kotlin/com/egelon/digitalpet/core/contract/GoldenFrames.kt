@@ -2,6 +2,8 @@ package com.egelon.digitalpet.core.contract
 
 import com.egelon.digitalpet.core.TestContent
 import com.egelon.digitalpet.core.catalog.GameInput
+import com.egelon.digitalpet.core.content.Content
+import com.egelon.digitalpet.core.content.RulesetDef
 import com.egelon.digitalpet.core.model.Action
 import com.egelon.digitalpet.core.model.Now
 import com.egelon.digitalpet.core.model.PetState
@@ -22,7 +24,8 @@ class GoldenFrames {
 
     private fun state(species: String): PetState {
         val pet = content.pet(species)
-        return sample.copy(species = species, stage = pet.def.stage, params = pet.def.params, hunger = 15, happy = 15)
+        val ruleset = content.rulesets.values.first { content.shows(it, pet) }.id
+        return sample.copy(rulesetId = ruleset, species = species, stage = pet.def.stage, params = pet.def.params, hunger = 15, happy = 15)
     }
 
     @Test
@@ -41,24 +44,25 @@ class GoldenFrames {
     @Test
     fun scenes() = content.pets.values.filter { it.def.stage != Stage.EGG }.forEach { pet ->
         val renderer = SceneRenderer(content)
+        val screen = content.screens.getValue(pet.def.screen)
         golden(
             "scenes/${pet.id.replace(':', '-')}",
             content.scenes.values.flatMap { scene ->
-                val colors = content.screens.getValue(scene.screen).colors
                 listOf(1, 3, 5).map { sixth ->
                     val time = scene.lengthMs * sixth / 6
-                    "${scene.id} $time" to renderer.frame(scene, pet.id, pet.id, time).toText(colors)
+                    "${scene.id} $time" to renderer.frame(scene, pet.id, pet.id, time, screen.id).toText(screen.colors)
                 }
             },
         )
     }
 
     @Test
-    fun home() {
+    fun home() = content.rulesets.values.forEach { ruleset ->
         val view = HomeView(content)
-        val child = state("classic:child")
+        val child = state(ruleset.fallbacks.getValue(Stage.CHILD))
+        val colors = content.screens.getValue(ruleset.screen).colors
         val states = mapOf(
-            "egg" to sample,
+            "egg" to state(ruleset.start),
             "awake" to child,
             "three poops" to child.copy(poops = 3),
             "eight poops" to child.copy(poops = 8),
@@ -71,22 +75,26 @@ class GoldenFrames {
             "dead" to child.copy(stage = Stage.DEAD),
         )
         golden(
-            "home",
+            if (ruleset.id == Content.DEFAULT_RULESET) "home" else "home-${ruleset.id.replace(':', '-')}",
             states.flatMap { (name, state) ->
-                listOf(0L, 5_250L).map { time -> "$name $time" to view.picture(state, time).frame.toText(4) } +
-                    ("$name with bubble" to view.picture(state, 0, withBubble = true).frame.toText(4))
-            } + ("outline" to view.outline(child, 3).toText(4)),
+                listOf(0L, 5_250L).map { time -> "$name $time" to view.picture(state, time).frame.toText(colors) } +
+                    ("$name with bubble" to view.picture(state, 0, withBubble = true).frame.toText(colors))
+            } + ("outline" to view.outline(child, colors - 1).toText(colors)),
         )
     }
 
     @Test
-    fun games() = content.games.keys.forEach { id ->
-        val session = TestContent.simulation.startGame(id, state("classic:child"))
-        val frames = mutableListOf("start" to session.frame().toText(4))
+    fun games() = content.rulesets.values.forEach { ruleset -> content.games.keys.forEach { id -> game(ruleset, id) } }
+
+    private fun game(ruleset: RulesetDef, id: String) {
+        val colors = content.screens.getValue(ruleset.screen).colors
+        val session = TestContent.simulation.startGame(id, state(ruleset.fallbacks.getValue(Stage.CHILD)))
+        val frames = mutableListOf("start" to session.frame().toText(colors))
         session.input(GameInput.Tap(0, 0))
         repeat(20) { session.tick() }
-        frames += "after a tap" to session.frame().toText(4)
-        golden("games/${id.replace(':', '-')}", frames)
+        frames += "after a tap" to session.frame().toText(colors)
+        val folder = if (ruleset.id == Content.DEFAULT_RULESET) "games" else "games/${ruleset.id.replace(':', '-')}"
+        golden("$folder/${id.replace(':', '-')}", frames)
     }
 
     private fun golden(name: String, frames: List<Pair<String, String>>) {

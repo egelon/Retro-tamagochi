@@ -56,10 +56,15 @@ class ContentLoader(private val files: Map<String, String>) {
             fonts = fonts(),
             themes = items("themes", ThemeDef.serializer()) { it.id },
             gameSprites = games.mapValues { (id, _) -> sprites("games/${fileName(id)}") },
+            redrawnProps = screens.mapValues { (id, def) -> sprites("props/${fileName(id)}", def.colors) },
+            redrawnGameSprites = screens.mapValues { (screen, def) ->
+                games.mapValues { (id, _) -> sprites("games/${fileName(id)}/${fileName(screen)}", def.colors) }
+            },
             hash = hash(files),
             packHashes = packHashes(),
             rulesetHashes = rulesets.mapValues { (id, _) -> hash(simulationFiles(id)) },
         )
+        redrawnFolders(screens)
         return LoadResult(content, problems.toList())
     }
 
@@ -97,8 +102,21 @@ class ContentLoader(private val files: Map<String, String>) {
         id to PixelFont(def, def.glyphs.toList().zip(sheet).toMap())
     }.toMap()
 
-    private fun sprites(folder: String): Map<String, List<Sprite>> = filesIn(folder, SPRITE).mapNotNull { file ->
-        sprite(file, DEFAULT_COLORS, file, "$")?.let { file.substringAfterLast('/') to it }
+    private fun redrawnFolders(screens: Map<String, ScreenDef>) {
+        val known = screens.values.filter { it.basedOn != null }.map { fileName(it.id) }
+        files.keys.filter { it.endsWith(SPRITE) }.forEach { file ->
+            val parts = file.split('/')
+            val folder = when (parts.first()) {
+                "props" -> parts.drop(1).dropLast(1)
+                "games" -> parts.drop(2).dropLast(1)
+                else -> emptyList()
+            }
+            if (folder.isNotEmpty() && folder.joinToString("/") !in known) problem(file, "$", "no screen based on another has this folder's name")
+        }
+    }
+
+    private fun sprites(folder: String, colors: Int = DEFAULT_COLORS): Map<String, List<Sprite>> = filesIn(folder, SPRITE).mapNotNull { file ->
+        sprite(file, colors, file, "$")?.let { file.substringAfterLast('/') to it }
     }.toMap()
 
     private fun sprite(file: String, colors: Int, owner: String, path: String): List<Sprite>? {

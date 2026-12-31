@@ -99,7 +99,7 @@ private fun Home(ui: PetUi, model: PetViewModel, navigator: Navigator) {
     when {
         ui.phase == PetPhase.WELCOME -> WelcomeScreen(ui, model, list, turning)
         notice != null && !seen -> NoticeScreen(notice, ui, model, list, turning) { seen = true }
-        ui.phase == PetPhase.NO_PET -> MenuScreen(Route.PickName, ui, model, navigator, list, turning)
+        ui.phase == PetPhase.NO_PET -> MenuScreen(Route.PickKind, ui, model, navigator, list, turning)
         ui.phase == PetPhase.DEAD -> FarewellScreen(ui, model, navigator, list, turning)
         ui.phase == PetPhase.PAUSED -> PausedScreen(ui, model)
         else -> HomeScreen(ui, model, navigator)

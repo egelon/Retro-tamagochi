@@ -1,6 +1,5 @@
 package com.egelon.digitalpet.shared.ui.retro
 
-import com.egelon.digitalpet.core.pixel.HomeView
 import com.egelon.digitalpet.core.pixel.PixelRect
 import com.egelon.digitalpet.shared.HomeLayoutKind
 import kotlin.math.PI
@@ -103,6 +102,7 @@ class HomeLayout private constructor(
             face: WatchFace,
             columns: Int,
             rows: Int,
+            margin: Int,
             clockWidth: Int,
             clockHeight: Int,
             careWidth: Int,
@@ -115,7 +115,7 @@ class HomeLayout private constructor(
                 var shift = 0f
                 while (shift <= (if (strip == null) 0f else face.width * FARTHEST_SHIFT)) {
                     val lcd = lcdAt(face, strip, pixel, columns, rows, shift)
-                    if (isClear(face, lcd, pixel, columns, clock, strip, care)) return HomeLayout(lcd, pixel, clock, strip, care)
+                    if (isClear(face, lcd, pixel, columns, margin, clock, strip, care)) return HomeLayout(lcd, pixel, clock, strip, care)
                     shift += STRIP_GAP
                 }
             }
@@ -146,14 +146,15 @@ class HomeLayout private constructor(
             lcd: Box,
             pixel: Int,
             columns: Int,
+            margin: Int,
             clock: Box,
             strip: StripShape?,
             care: Box?,
         ): Boolean {
             val glass = Box(lcd.left - pixel, lcd.top - pixel, lcd.width + 2 * pixel, lcd.height + 2 * pixel)
             val living = Box(
-                lcd.left + HomeView.MIN_LEFT * pixel, lcd.top,
-                (columns - HomeView.MIN_LEFT) * pixel.toFloat(), lcd.height,
+                lcd.left + margin * pixel, lcd.top,
+                (columns - margin) * pixel.toFloat(), lcd.height,
             )
             val isStripClear = strip == null || (-STRIP_REACH..STRIP_REACH).none { index ->
                 strip.spot(index.toFloat())?.let { glass.touchesCircle(it, strip.radius) } ?: false

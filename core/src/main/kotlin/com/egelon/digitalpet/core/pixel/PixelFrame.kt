@@ -7,6 +7,15 @@ class Sprite(val width: Int, val height: Int, private val pixels: IntArray) {
 
     operator fun get(x: Int, y: Int): Int = pixels[y * width + x]
 
+    fun enlarged(scale: Int, recolor: (Int) -> Int): Sprite = Sprite(
+        width * scale,
+        height * scale,
+        IntArray(pixels.size * scale * scale) { index ->
+            val value = this[index % (width * scale) / scale, index / (width * scale) / scale]
+            if (value == TRANSPARENT) TRANSPARENT else recolor(value)
+        },
+    )
+
     companion object {
         const val TRANSPARENT = -1
     }
@@ -46,4 +55,13 @@ class PixelFrame(val width: Int, val height: Int, private val pixels: IntArray =
         other is PixelFrame && other.width == width && other.height == height && other.pixels.contentEquals(pixels)
 
     override fun hashCode(): Int = pixels.contentHashCode()
+
+    companion object {
+        private const val GREYS = 4
+
+        fun inverted(value: Int, colors: Int): Int = when {
+            colors == GREYS || value == 0 || value == colors - 1 -> colors - 1 - value
+            else -> value
+        }
+    }
 }

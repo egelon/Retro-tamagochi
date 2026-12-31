@@ -2,10 +2,12 @@ package com.egelon.digitalpet.core.scenarios
 
 import com.egelon.digitalpet.core.TestContent
 import com.egelon.digitalpet.core.model.Action
+import com.egelon.digitalpet.core.model.DebugChange
 import com.egelon.digitalpet.core.model.Ending
 import com.egelon.digitalpet.core.model.EventName
 import com.egelon.digitalpet.core.model.MINUTE_MS
 import com.egelon.digitalpet.core.model.Stage
+import com.egelon.digitalpet.core.model.heartsOf
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -235,5 +237,51 @@ class LifeScenarios {
         assertEquals(0, events.size)
         wait(1.minutes)
         assertEquals(EventName.Hatched, events.first().name)
+    }
+
+    @Test
+    fun `a snack cheers up and takes the edge off hunger, but never fills the pet`() = scenario("snack") {
+        start(species = "classic:child", at = "12:00") { full().copy(hunger = 0, happy = 4) }
+        act("classic:snack")
+        expect("one heart of hunger and one more of happiness") { heartsOf(it.hunger) == 1 && heartsOf(it.happy) == 2 }
+        val weight = pet.weight
+        repeat(3) { act("classic:snack") }
+        expect("only happiness and weight keep growing") { heartsOf(it.hunger) == 1 && it.happy == 15 && it.weight == weight + 6 }
+        act("classic:meal")
+        expect("a meal fills further") { heartsOf(it.hunger) == 2 }
+    }
+
+    @Test
+    fun `a snack answers the call of an empty stomach`() = scenario("snack call") {
+        start(species = "classic:child", at = "12:00") { full().copy(hunger = 3, hungerTimer = 1) }
+        wait(2.minutes)
+        expect("it calls") { it.careCall > 0 && it.hunger == 0 }
+        act("classic:snack")
+        expect("the call is answered") { it.careCall == 0 }
+    }
+
+    @Test
+    fun `a colour egg hatches into its own line and grows by its care`() {
+        fun grownUp(mistakes: Int): String {
+            lateinit var species: String
+            scenario("colour, $mistakes mistakes") {
+                start(species = "classic:teen", at = "12:00")
+                submit(Action.NewEgg("LEO", uuid(), "pocket:standard"))
+                expect("a colour egg") { it.species == "pocket:egg" && it.rulesetId == "pocket:standard" }
+                val line = mutableListOf(pet.species)
+                while (pet.stage != Stage.ADULT) {
+                    wait(1.minutes)
+                    perfectCare()
+                    if (pet.stage == Stage.TEEN && mistakes > 0) submit(Action.Debug(DebugChange.SetValue("careMistakes", mistakes), uuid()))
+                    if (pet.species != line.last()) line += pet.species
+                }
+                assertEquals(listOf("pocket:egg", "pocket:baby", "pocket:child", "pocket:teen"), line.dropLast(1))
+                submit(Action.NewEgg("KIP", uuid()))
+                expect("the next egg is of the same kind") { it.species == "pocket:egg" }
+                species = line.last()
+            }
+            return species
+        }
+        assertEquals(listOf("pocket:adult", "pocket:adult-thorn"), listOf(grownUp(0), grownUp(3)))
     }
 }

@@ -163,7 +163,7 @@ object Rocket : MiniGame<RocketState> {
 
     private fun topOf(row: Int): Int = FIRST_ROW_TOP + row * ROW_HEIGHT
 
-    private fun PixelFrame.progress(g: RocketState) {
+    private fun GamePicture.progress(g: RocketState) {
         g.asteroids.indices.forEach { index ->
             this[index, 0] = when {
                 index in g.hits -> 2

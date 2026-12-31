@@ -88,7 +88,29 @@ class ContentContract {
         val changed = ContentLoader(TestContent.files + ("names.json" to "{ \"names\": [\"PIP\"] }")).load()
         assertTrue(changed.hash != TestContent.content.hash)
         assertEquals(TestContent.content.rulesetHashes, changed.rulesetHashes)
-        assertEquals(setOf("classic", "core"), changed.packHashes.keys)
+        assertEquals(setOf("classic", "core", "pocket"), changed.packHashes.keys)
+    }
+
+    @Test
+    fun redrawnSpritesMustMatchTheirOriginal() {
+        val file = "props/pocket-color/heart.sprite"
+        val errors = errorsAfter(file) { it.substringBefore("\n\n") }
+        assertTrue(errors.toString(), errors.any { it.startsWith("$file $: needs the frames of the original at 2 times their size") })
+        val stray = ContentLoader(TestContent.files + ("props/pocket-colour/heart.sprite" to "3")).loadWithProblems().problems
+        assertEquals(listOf("props/pocket-colour/heart.sprite"), stray.map { it.file })
+    }
+
+    @Test
+    fun everyColourIsUsedAndFitsAFifteenBitHandheld() {
+        val content = TestContent.content
+        content.screens.values.filter { it.basedOn != null }.forEach { screen ->
+            val channels = screen.palette.flatMap { listOf(it.substring(1, 3), it.substring(3, 5), it.substring(5, 7)) }
+            assertTrue(channels.all { it.toInt(16) % 8 == 0 })
+            val pets = content.pets.values.filter { it.def.screen == screen.id }.flatMap { it.poses.values }.flatMap { it.frames }
+            val redrawn = content.redrawnProps.getValue(screen.id).values.flatten() +
+                content.redrawnGameSprites.getValue(screen.id).values.flatMap { it.values }.flatten()
+            assertEquals((0 until screen.colors).toSet(), (pets + redrawn).flatMap { it.colors }.toSet())
+        }
     }
 
     private fun errorsAfter(file: String, change: (String) -> String): List<String> {

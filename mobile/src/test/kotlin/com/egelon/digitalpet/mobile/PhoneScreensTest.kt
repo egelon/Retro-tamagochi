@@ -106,6 +106,13 @@ class PhoneScreensTest {
         shoot("$prefix-rocket")
         assertEquals(2, listOf("Up", "Down").sumOf { compose.onAllNodesWithContentDescription(it).fetchSemanticsNodes().size })
         if (fold != null) nothingTouches(fold)
+        navigator.home()
+        runBlocking { edit(DebugChange.SetSpecies("pocket:adult")) }
+        shoot("$prefix-colour-home")
+        if (fold != null) nothingTouches(fold)
+        model.play("classic:rocket") { navigator.open(Route.Play("classic:rocket")) }
+        shoot("$prefix-colour-rocket")
+        if (fold != null) nothingTouches(fold)
     }
 
     private fun nothingTouches(fold: IntRect) {

@@ -6,6 +6,8 @@ import com.egelon.digitalpet.core.catalog.MiniGame
 import com.egelon.digitalpet.core.content.ActivityDef
 import com.egelon.digitalpet.core.content.Content
 import com.egelon.digitalpet.core.content.NeedDef
+import com.egelon.digitalpet.core.content.Pet
+import com.egelon.digitalpet.core.content.RulesetDef
 import com.egelon.digitalpet.core.content.SceneRow
 import com.egelon.digitalpet.core.lang.Condition
 import com.egelon.digitalpet.core.lang.Interpreter
@@ -28,7 +30,7 @@ class PetSimulation(val content: Content, private val catalog: Catalog = Catalog
     private val runners = content.rulesets.mapValues { RulesetRunner(it.value, catalog) }
 
     fun start(action: Action.NewEgg, now: Now, rulesetId: String = Content.DEFAULT_RULESET): Step {
-        val state = newLife(action, now, rulesetId, previous = null)
+        val state = newLife(action, now, action.rulesetId ?: rulesetId, previous = null)
         return Step(state, before = state)
     }
 
@@ -81,7 +83,7 @@ class PetSimulation(val content: Content, private val catalog: Catalog = Catalog
 
     fun startGame(gameId: String, s: PetState): GameSession<*> {
         val def = content.games.getValue(gameId)
-        return GameSession(def, catalog.game(def.logic), s, GameSetup(gameId, content))
+        return GameSession(def, catalog.game(def.logic), s, GameSetup(gameId, content, content.ruleset(s.rulesetId).screen))
     }
 
     private fun nextMinute(s: PetState, utcOffsetMinutes: Int, events: MutableList<PetEvent>): PetState {
@@ -91,7 +93,7 @@ class PetSimulation(val content: Content, private val catalog: Catalog = Catalog
     }
 
     private fun perform(s: PetState, a: Action, now: Now, ctx: RuleCtx): Step = when (a) {
-        is Action.NewEgg -> Step(newLife(a, now, s.rulesetId, previous = s))
+        is Action.NewEgg -> Step(newLife(a, now, a.rulesetId ?: s.rulesetId, previous = s))
         is Action.Pause -> if (s.isPaused || s.stage == Stage.DEAD) refuse(s, ctx, "cannot-pause") else Step(s.copy(pausedAtEpochMs = now.epochMs))
         is Action.Resume -> Step(s.copy(pausedAtEpochMs = null))
         is Action.SetActivePeriod -> if (a.period.isAllowed) {
@@ -182,12 +184,24 @@ class PetSimulation(val content: Content, private val catalog: Catalog = Catalog
     }
 
     private fun debug(s: PetState, change: DebugChange, ctx: RuleCtx): Step = when (change) {
-        is DebugChange.SetSpecies -> Step(become(s, content.pet(change.species), ctx))
+        is DebugChange.SetSpecies -> Step(debugSpecies(s, content.pet(change.species), ctx))
         is DebugChange.SetStage -> Step(s.copy(stage = change.stage))
-        is DebugChange.SetRuleset -> Step(s.copy(rulesetId = change.rulesetId))
+        is DebugChange.SetRuleset -> Step(debugRuleset(s, content.ruleset(change.rulesetId), ctx))
         is DebugChange.SetValue -> Step(Interpreter.write(change.name, change.value, s, ctx))
         is DebugChange.SetSeed -> Step(s.copy(rngSeed = change.seed))
         is DebugChange.Raise -> Step(s, listOf(ctx.event(change.event, s)))
+    }
+
+    private fun debugSpecies(s: PetState, pet: Pet, ctx: RuleCtx): PetState {
+        val ruleset = content.rulesets.values.filter { content.shows(it, pet) }.sortedBy { it.id != s.rulesetId }.firstOrNull() ?: ctx.ruleset
+        val moved = s.copy(rulesetId = ruleset.id)
+        return become(moved, pet, ctxFor(moved, ctx))
+    }
+
+    private fun debugRuleset(s: PetState, ruleset: RulesetDef, ctx: RuleCtx): PetState {
+        val moved = s.copy(rulesetId = ruleset.id)
+        if (content.shows(ruleset, content.pet(s.species))) return moved
+        return become(moved, content.fallback(ruleset, s.stage), ctxFor(moved, ctx)).copy(stage = s.stage)
     }
 
     private fun runner(s: PetState): RulesetRunner = runners.getValue(s.rulesetId)

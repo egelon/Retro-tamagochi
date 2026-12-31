@@ -2,6 +2,7 @@ package com.egelon.digitalpet.core.content
 
 import com.egelon.digitalpet.core.model.Stage
 import com.egelon.digitalpet.core.pixel.PixelFont
+import com.egelon.digitalpet.core.pixel.ScreenArt
 import com.egelon.digitalpet.core.pixel.Sprite
 
 class Pose(val frames: List<Sprite>, val frameMs: Int) {
@@ -58,6 +59,8 @@ class Content(
     val fonts: Map<String, PixelFont>,
     val themes: Map<String, ThemeDef>,
     val gameSprites: Map<String, Map<String, List<Sprite>>>,
+    val redrawnProps: Map<String, Map<String, List<Sprite>>>,
+    val redrawnGameSprites: Map<String, Map<String, Map<String, List<Sprite>>>>,
     val hash: String,
     val packHashes: Map<String, String>,
     val rulesetHashes: Map<String, String>,
@@ -65,7 +68,13 @@ class Content(
     private val replacements: Map<String, String> =
         pets.values.flatMap { pet -> pet.def.replaces.map { it to pet.id } }.toMap()
 
+    private val arts: Map<String, ScreenArt> = screens.mapValues { ScreenArt(it.value, this) }
+
     fun ruleset(id: String): RulesetDef = rulesets.getValue(id)
+
+    fun art(screenId: String): ScreenArt = arts.getValue(screenId)
+
+    fun shows(ruleset: RulesetDef, pet: Pet): Boolean = art(ruleset.screen).shows(pet.def.screen)
 
     fun pet(id: String): Pet = pets.getValue(id)
 

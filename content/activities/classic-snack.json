@@ -6,6 +6,11 @@
   "effects": [
     { "type": "set", "name": "lastFedSnack", "value": 1 },
     { "type": "add", "name": "happy", "by": 4, "max": 15 },
+    {
+      "type": "if",
+      "cond": { "type": "stat", "name": "hunger", "max": 3 },
+      "then": [{"type": "set", "name": "hunger", "value": 4}]
+    },
     { "type": "add", "name": "weight", "by": 2 },
     {
       "type": "if",

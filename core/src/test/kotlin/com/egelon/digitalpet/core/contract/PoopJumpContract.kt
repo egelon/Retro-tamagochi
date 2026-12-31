@@ -100,7 +100,7 @@ class PoopJumpContract {
         val pet: PetState = egg.copy(species = species, stage = content.pet(species).def.stage)
         val def = content.games.getValue(PoopJump.id)
         val game = Catalog.game(PoopJump.id) as PoopJump
-        var state = game.start(pet, def.params, Rng(seed * 7919L), GameSetup(def.id, content))
+        var state = game.start(pet, def.params, Rng(seed * 7919L), GameSetup(def.id, content, content.pet(species).def.screen))
         while (game.result(state) == null) {
             if (tapsNow(state)) state = game.onInput(state, tap)
             state = game.onTick(state)

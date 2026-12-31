@@ -15,10 +15,10 @@ object PixelBitmaps {
     private const val ICON_GAP = 2
 
     fun pet(game: GameContent, pet: PetState, look: String?, pixel: Int): Bitmap =
-        painter(game, pet, look).bitmap(game.homeView.picture(pet, 0).frame, pixel)
+        painter(game, pet, look).bitmap(game.homeView.picture(pet, 0).frame, pixel / game.artOf(pet).scale)
 
     fun petSquare(game: GameContent, pet: PetState, look: String?, pixel: Int): Bitmap =
-        painter(game, pet, look).square(game.homeView.picture(pet, 0).frame, pixel)
+        painter(game, pet, look).square(game.homeView.picture(pet, 0).frame, pixel / game.artOf(pet).scale)
 
     fun hearts(game: GameContent, pet: PetState, pixel: Int): Bitmap {
         val colors = RetroColors(game.theme)

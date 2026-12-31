@@ -16,28 +16,31 @@ class HomePicture(val frame: PixelFrame, val pet: PixelRect?, val poops: List<Pi
 
 class HomeView(private val content: Content) {
     fun picture(s: PetState, timeMs: Long, withBubble: Boolean = false): HomePicture {
-        val screen = content.screens.getValue(content.ruleset(s.rulesetId).screen)
-        val frame = PixelFrame(screen.width, screen.height)
-        val darkest = screen.colors - 1
+        val art = content.art(content.ruleset(s.rulesetId).screen)
+        val unit = art.scale
+        val frame = PixelFrame(art.screen.width, art.screen.height)
         val pet = content.pet(s.species)
         val resting = s.isAlive && (s.asleep || s.isPaused)
+        fun prop(name: String): Sprite = art.prop(name).let { it[Math.floorMod(timeMs / SLOW_MS, it.size.toLong()).toInt()] }
         if (s.stage == Stage.DEAD) {
-            return HomePicture(frame.apply { centered(this, prop(GRAVE, timeMs, SLOW_MS)) }, null, emptyList())
-        }
-        if (s.isAlive && !s.lightsOn && !s.isPaused) {
-            frame.fill(darkest)
-            if (s.asleep) frame.draw(prop(SLEEP_MARK, timeMs, SLOW_MS), SLEEP_X, 1) { darkest - it }
+            val grave = prop(GRAVE)
+            frame.draw(grave, (frame.width - grave.width) / 2, frame.height - grave.height)
             return HomePicture(frame, null, emptyList())
         }
-        val poops = List(s.poops) { index -> poopRect(index, prop(POOP, 0, SLOW_MS), frame) }
-        val sprite = pet.pose(poseOf(s, resting)).frameAt(timeMs)
+        if (s.isAlive && !s.lightsOn && !s.isPaused) {
+            frame.fill(art.darkest)
+            if (s.asleep) frame.draw(prop(SLEEP_MARK), SLEEP_X * unit, unit) { PixelFrame.inverted(it, art.screen.colors) }
+            return HomePicture(frame, null, emptyList())
+        }
+        val poops = List(s.poops) { index -> poopRect(index, art) }
+        val sprite = art.pose(pet, poseOf(s, resting), timeMs)
         val moving = s.isAlive && !resting && !s.sick
-        val walk = if (moving) walk(timeMs, maxLeft(s, sprite, screen.width, withBubble)) else Walk(restLeft(s, sprite, screen.width, withBubble), false)
-        val petRect = PixelRect(walk.left, screen.height - sprite.height, sprite.width, sprite.height)
+        val walk = if (moving) walk(timeMs, maxLeft(s, sprite, art, withBubble), unit) else Walk(restLeft(s, sprite, art, withBubble) * unit, false)
+        val petRect = PixelRect(walk.left, frame.height - sprite.height, sprite.width, sprite.height)
         frame.draw(sprite, petRect.left, petRect.top, walk.mirrored)
-        poops.forEach { frame.draw(prop(POOP, timeMs, SLOW_MS), it.left, it.top) }
-        if (resting) frame.draw(prop(SLEEP_MARK, timeMs, SLOW_MS), petRect.right + 1, 1)
-        if (s.sick && !withBubble && !resting) frame.draw(prop(SKULL, timeMs, SLOW_MS), petRect.right + 1, 1)
+        poops.forEach { frame.draw(prop(POOP), it.left, it.top) }
+        if (resting) frame.draw(prop(SLEEP_MARK), petRect.right + unit, unit)
+        if (s.sick && !withBubble && !resting) frame.draw(prop(SKULL), petRect.right + unit, unit)
         return HomePicture(frame, petRect, poops)
     }
 
@@ -57,11 +60,11 @@ class HomeView(private val content: Content) {
 
     private class Walk(val left: Int, val mirrored: Boolean)
 
-    private fun walk(timeMs: Long, maxLeft: Int): Walk {
+    private fun walk(timeMs: Long, maxLeft: Int, unit: Int): Walk {
         val leg = Math.floorDiv(timeMs, LEG_MS)
-        val from = stop(leg - 1, maxLeft)
-        val to = stop(leg, maxLeft)
-        val walked = (Math.floorMod(timeMs, LEG_MS) / STEP_MS).toInt()
+        val from = stop(leg - 1, maxLeft) * unit
+        val to = stop(leg, maxLeft) * unit
+        val walked = (Math.floorMod(timeMs, LEG_MS) * unit / STEP_MS).toInt()
         val left = if (to >= from) minOf(to, from + walked) else maxOf(to, from - walked)
         return Walk(left, to > from)
     }
@@ -71,32 +74,25 @@ class HomeView(private val content: Content) {
         return MIN_LEFT + Math.floorMod(mixed, (maxLeft - MIN_LEFT + 1).toLong()).toInt()
     }
 
-    private fun maxLeft(s: PetState, sprite: Sprite, width: Int, withBubble: Boolean): Int {
+    private fun maxLeft(s: PetState, sprite: Sprite, art: ScreenArt, withBubble: Boolean): Int {
         val free = when {
-            withBubble -> width - BUBBLE_COLUMNS
-            s.poops == 0 -> width - 1
-            else -> width - POOP_COLUMN * minOf(s.poops, 2)
+            withBubble -> art.columns - BUBBLE_COLUMNS
+            s.poops == 0 -> art.columns - 1
+            else -> art.columns - POOP_COLUMN * minOf(s.poops, 2)
         }
-        return maxOf(MIN_LEFT, free - sprite.width)
+        return maxOf(MIN_LEFT, free - art.across(sprite))
     }
 
-    private fun restLeft(s: PetState, sprite: Sprite, width: Int, withBubble: Boolean): Int =
-        minOf((width - sprite.width) / 2, maxLeft(s, sprite, width, withBubble))
+    private fun restLeft(s: PetState, sprite: Sprite, art: ScreenArt, withBubble: Boolean): Int =
+        minOf((art.columns - art.across(sprite)) / 2, maxLeft(s, sprite, art, withBubble))
 
-    private fun poopRect(index: Int, sprite: Sprite, frame: PixelFrame): PixelRect {
+    private fun poopRect(index: Int, art: ScreenArt): PixelRect {
+        val sprite = art.prop(POOP).first()
         val column = if (index < POOPS_IN_CORNER) index % 2 else 2
         val row = if (index < POOPS_IN_CORNER) index / 2 else index - POOPS_IN_CORNER
-        val left = frame.width - POOP_COLUMN * (column + 1)
-        val top = frame.height - (sprite.height + 1) * (row + 1) + 1
-        return PixelRect(left, top, sprite.width, sprite.height)
-    }
-
-    private fun centered(frame: PixelFrame, sprite: Sprite) =
-        frame.draw(sprite, (frame.width - sprite.width) / 2, frame.height - sprite.height)
-
-    private fun prop(name: String, timeMs: Long, frameMs: Int): Sprite {
-        val sheet = content.props.getValue(name)
-        return sheet[Math.floorMod(timeMs / frameMs, sheet.size.toLong()).toInt()]
+        val left = art.columns - POOP_COLUMN * (column + 1)
+        val top = art.rows - (art.down(sprite) + 1) * (row + 1) + 1
+        return PixelRect(left * art.scale, top * art.scale, sprite.width, sprite.height)
     }
 
     companion object {
@@ -111,7 +107,7 @@ class HomeView(private val content: Content) {
         val POSES = listOf(Pet.IDLE, "walk", "sleep", "sick", "sad")
         private const val POOPS_IN_CORNER = 6
         private const val SLEEP_X = 20
-        private const val SLOW_MS = 500
+        private const val SLOW_MS = 500L
         private const val LEG_MS = 6000L
         private const val STEP_MS = 250L
     }

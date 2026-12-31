@@ -185,6 +185,59 @@ class WearScreensTest {
         shoot("watch5-poop-jump-hits")
     }
 
+    private fun colour(prefix: String) {
+        runBlocking {
+            edit(DebugChange.SetSpecies("pocket:teen"))
+            edit(DebugChange.SetValue("poops", 1))
+        }
+        show()
+        assertEquals("pocket:standard", graph.repository.snapshot.value?.pet?.rulesetId)
+        shoot("$prefix-colour-home")
+        model.care("classic:snack")
+        settleUntil { model.scenes.value.isNotEmpty() }
+        shoot("$prefix-colour-snack")
+        settleUntil { model.scenes.value.isEmpty() }
+        runBlocking { edit(DebugChange.SetValue("poops", 0)) }
+        settle()
+        shoot("$prefix-colour-calm")
+        listOf("classic:left-right", "classic:higher-lower", "classic:poop-jump", "classic:rocket").forEach { game ->
+            navigator.home()
+            settle()
+            model.play(game) { navigator.open(Route.Play(game)) }
+            settleUntil { model.gamePlay?.gameId == game }
+            repeat(50) { model.gamePlay?.tick() }
+            settle()
+            shoot("$prefix-colour-${game.substringAfter(':')}")
+        }
+        navigator.home()
+        settle()
+        ambient.value = true
+        settle()
+        shoot("$prefix-colour-ambient")
+    }
+
+    @Test
+    fun `colour pet`() = colour("watch5")
+
+    @Test
+    @Config(qualifiers = "w192dp-h192dp-round-watch-xhdpi")
+    fun `colour pet on a small round watch`() = colour("small")
+
+    @Test
+    fun `a new egg asks which pet`() {
+        show()
+        navigator.open(Route.PickKind)
+        settle()
+        shoot("watch5-pick-kind")
+        compose.onNodeWithContentDescription("Colour").performClick()
+        settleUntil { navigator.current is Route.PickName }
+        settle()
+        compose.onNodeWithContentDescription(model.ui.value!!.game.content.names.first()).performClick()
+        settleUntil { graph.repository.snapshot.value?.pet?.species == "pocket:egg" }
+        settle()
+        shoot("watch5-colour-egg")
+    }
+
     private fun rocket(prefix: String) {
         runBlocking { edit(DebugChange.SetValue("hunger", 9)) }
         show()
@@ -218,7 +271,7 @@ class WearScreensTest {
         runBlocking { edit(DebugChange.SetStage(Stage.DEAD)) }
         show()
         shoot("watch5-farewell")
-        navigator.open(Route.PickName)
+        navigator.open(Route.PickName("core:standard"))
         settle()
         shoot("watch5-names")
     }

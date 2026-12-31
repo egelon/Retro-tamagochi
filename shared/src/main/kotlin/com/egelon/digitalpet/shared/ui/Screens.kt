@@ -88,7 +88,8 @@ fun MenuScreen(
         }
         Route.Looks -> show(menu.looks(ui), game.text("ui:screen-look"))
         Route.More -> show(menu.more(ui).filter { menu.canPause(ui.snapshot.pet) }, game.text("ui:more"))
-        Route.PickName -> show(menu.names(ui), game.text("ui:pick-name"))
+        Route.PickKind -> show(menu.kinds(ui), game.text("ui:pick-kind"))
+        is Route.PickName -> show(menu.names(ui, route.rulesetId), game.text("ui:pick-name"))
         Route.ConfirmPause -> Confirm(game.text("ui:pause-confirm"), ui, navigator, list, modifier, padding) {
             navigator.home()
             model.pause()
@@ -98,7 +99,7 @@ fun MenuScreen(
             val question = game.text(if (living) "ui:new-egg-release" else "ui:new-egg-confirm")
             Confirm(question, ui, navigator, list, modifier, padding) {
                 navigator.back()
-                navigator.open(Route.PickName)
+                navigator.open(Route.PickKind)
             }
         }
         Route.Home, Route.Status, is Route.Play -> Unit
@@ -179,7 +180,7 @@ fun StatusContent(page: StatusPage, ui: PetUi, modifier: Modifier = Modifier) {
 }
 
 fun farewellRows(ui: PetUi, navigator: Navigator): List<PixelRow> =
-    listOf(PixelRow(ui.game.text("ui:new-egg"), "check") { navigator.open(Route.PickName) })
+    listOf(PixelRow(ui.game.text("ui:new-egg"), "check") { navigator.open(Route.PickKind) })
 
 fun farewellText(ui: PetUi, pet: PetState): String = listOfNotNull(
     "${ui.game.text("ui:died")} ${pet.name}",

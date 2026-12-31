@@ -24,7 +24,7 @@ sealed interface Action {
 
     @Serializable
     @SerialName("newEgg")
-    data class NewEgg(val name: String, override val uuid: String) : Action
+    data class NewEgg(val name: String, override val uuid: String, val rulesetId: String? = null) : Action
 
     @Serializable
     @SerialName("pause")

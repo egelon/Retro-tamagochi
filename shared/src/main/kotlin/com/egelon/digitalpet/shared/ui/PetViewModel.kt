@@ -106,7 +106,7 @@ class PetViewModel(private val graph: AppGraph) : ViewModel() {
 
     fun care(activityId: String) = submit(Action.Do(activityId, newId()))
 
-    fun newEgg(name: String) = submit(Action.NewEgg(name, newId()))
+    fun newEgg(rulesetId: String, name: String) = submit(Action.NewEgg(name, newId(), rulesetId))
 
     fun pause() = submit(Action.Pause(newId()))
 

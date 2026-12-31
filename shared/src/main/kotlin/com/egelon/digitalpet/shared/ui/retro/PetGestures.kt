@@ -30,14 +30,15 @@ class PetTouch(
     val onSwipePoop: () -> Unit,
 )
 
-fun Modifier.petGestures(pixel: Int, reach: Rect, picture: () -> HomePicture?, touch: PetTouch): Modifier = composed {
+fun Modifier.petGestures(pixel: Int, scale: Int, reach: Rect, picture: () -> HomePicture?, touch: PetTouch): Modifier = composed {
     var origin by remember { mutableStateOf(Offset.Zero) }
     val handler by rememberUpdatedState(touch)
     val allowed by rememberUpdatedState(reach)
     val current by rememberUpdatedState(picture)
     onGloballyPositioned { origin = it.positionInRoot() }
         .systemGestureExclusion { allowed.translate(-it.positionInRoot()).intersect(it.size.toSize().toRect()) }
-        .pointerInput(pixel) {
+        .pointerInput(pixel, scale) {
+            val step = pixel * scale
             awaitEachGesture {
                 val down = awaitFirstDown()
                 if (!allowed.contains(origin + down.position)) return@awaitEachGesture
@@ -47,11 +48,11 @@ fun Modifier.petGestures(pixel: Int, reach: Rect, picture: () -> HomePicture?, t
                 when {
                     shown.poops.any { it.contains(x, y) } -> {
                         down.consume()
-                        if (follow(down.id, GestureTracker(pixel)).distance >= SWIPE_PIXELS * pixel) handler.onSwipePoop()
+                        if (follow(down.id, GestureTracker(step)).distance >= SWIPE_PIXELS * step) handler.onSwipePoop()
                     }
                     shown.pet?.contains(x, y) == true -> {
                         down.consume()
-                        val tracker = follow(down.id, GestureTracker(pixel))
+                        val tracker = follow(down.id, GestureTracker(step))
                         when {
                             tracker.isRub -> handler.onStroke()
                             tracker.distance < viewConfiguration.touchSlop -> handler.onTap()

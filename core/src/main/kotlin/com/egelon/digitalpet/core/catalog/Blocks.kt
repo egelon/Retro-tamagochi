@@ -43,7 +43,7 @@ interface CustomEffect : CodeBlock {
 interface ScreenEffect : CodeBlock {
     val colorCounts: Set<Int>
 
-    fun apply(f: PixelFrame, progress: Float): PixelFrame
+    fun apply(f: PixelFrame, progress: Float, colors: Int): PixelFrame
 }
 
 sealed interface GameInput {
@@ -52,7 +52,7 @@ sealed interface GameInput {
     data object Back : GameInput
 }
 
-class GameSetup(val gameId: String, val content: Content)
+class GameSetup(val gameId: String, val content: Content, val screenId: String = content.games.getValue(gameId).screen)
 
 interface MiniGame<G> : CodeBlock {
     val cues: Set<String> get() = emptySet()

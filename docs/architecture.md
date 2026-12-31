@@ -24,6 +24,8 @@
 > - 2026-12-28: **Poop Jump** was still too easy: all poops now share one moving track, so they can follow each other closely, their distances vary much more, and the speed more than doubles over a game (§4.3).
 > - 2026-12-30: an app that is open never notifies; its needs count as seen (§8.4). Sounds are silent whenever the ringer is off or on vibrate, or the volume is 0 (§4.9).
 > - 2026-12-30: a fourth game, **Rocket** (§4.3), with up and down buttons as the first custom game screen (§6, §8.6).
+> - 2026-12-31: a second mode, **Colour** (`pocket:standard`, §4.4): a 64×32 screen with 16 colours and its own line of original creatures. A screen can be **based on** another one and show its art enlarged (`basedOn`, §4.7), so the colour mode does not copy every scene, prop and game. The player picks the kind of pet with each new egg (§7.4).
+> - 2026-12-31: a **snack** also takes the edge off an empty stomach, and its scene ends with a happy pet and hearts (§4.2).
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -127,24 +129,28 @@ flowchart TB
 ```
 content/
   rulesets/
-    core-standard.json       the one mode for now, the classic one: rule order + global numbers +
+    pocket-standard.json     the colour mode: the same mechanics with its own pets and screen (§4.4)
+    core-standard.json       the classic mode: rule order + global numbers +
                              declared variables + screen (first version seeded from spec 10 §3, §4.1)
   pets/
     classic-child/
       pet.json               numbers, evolutions, poses (first pets seeded from spec 10 §4.3, §5.2)
       idle.sprite  eat.sprite  sleep.sprite  …
+    pocket-child/ …          the colour mode's creatures
     forest-mossling/ …
   activities/
     classic-meal.json  classic-snack.json  classic-medicine.json  classic-flush.json
     classic-lights-on.json  classic-lights-off.json  classic-discipline.json
   games/
     classic-left-right/  game.json  *.sprite
+      pocket-color/          the same sprites redrawn for the screen of that name (§4.7)
   needs.json                 what the pet can ask for: bubble icon, quick actions, notification (§8.3)
   names.json                 the three-letter names the player picks from for a new pet (§4.8)
   reactions.json             event → sound, haptic, scene
   scenes/                    classic-feed-meal.json  classic-flush.json  classic-evolve.json  …   short timelines (§4.6)
   props/                     meal.sprite  syringe.sprite  poop.sprite  skull.sprite  z.sprite  …
-  screens/                   classic-lcd.json   the pet's screen: resolution, number of colours, palette (§4.7)
+    pocket-color/            the same props redrawn for the screen of that name (§4.7)
+  screens/                   classic-lcd.json  pocket-color.json   the pet's screen: resolution, number of colours, palette (§4.7)
   looks/                     classic-grey.json  classic-pea-green.json  …   tint and LCD effects over a screen (§4.7)
   sounds/                    classic-call.json  classic-evolve.json  …   retro beeps as notes (§4.9)
   strings/                   en.json  …   all text shown to the player, keyed by id (§4.8)
@@ -277,6 +283,8 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
   "effects": [
     { "type": "set", "name": "lastFedSnack", "value": 1 },
     { "type": "add", "name": "happy",  "by": 4, "max": 15 },
+    { "type": "if", "cond": { "type": "stat", "name": "hunger", "max": 3 },
+      "then": [ { "type": "set", "name": "hunger", "value": 4 } ] },     // an empty stomach gets one heart
     { "type": "add", "name": "weight", "by": 2 },
     { "type": "if", "cond": { "type": "flag", "name": "sick", "is": false },
       "then": [ { "type": "add", "name": "sickCounter", "by": -1, "min": 0 } ] },
@@ -285,6 +293,7 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
 }
 ```
 
+- **What a snack is for (2026-12-31).** It cheers the pet up by one heart. When the pet has no full hunger heart left, it also brings hunger up to one heart, enough to answer the call. It never fills the pet further: that takes meals. Every snack adds weight.
 - An activity can also be started by a gesture on the pet, with `"gesture": "stroke"` or `"swipe-poop"` (§8.1).
 - A **new food or toy** is a copy of this file with other numbers, plus a prop sprite and a copied scene if it should look different (§4.6).
 - An activity with genuinely unusual behaviour sets `"code": "classic:discipline"` instead of `effects`. The behaviour is then a Kotlin class in `catalog/` (§6), but the menu entry, icon and scene still come from data.
@@ -380,12 +389,15 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
 }
 ```
 
-- **One mode for now (decision 2026-12-23):** `core:standard`, the classic one, is the only ruleset we ship. Its numbers start from spec 10 and are tuned freely from there (balance report, §11). Other modes, like the example above, come later as more ruleset files.
+- **Two modes (2026-12-31; one until then):**
+  - `core:standard`, **Classic**. Its numbers start from spec 10 and are tuned freely from there (balance report, §11).
+  - `pocket:standard`, **Colour**: a full copy with the same mechanics and numbers, its own pets (the `pocket` pack) and the screen `pocket:color` (§4.7). Its pets are original creatures in the style of pocket-monster games: Leaf egg → Nubbin → Tuftle → Quillow → Verdane, or Thornox after three care or discipline mistakes as a teen.
+- Every ruleset has a name in `strings/`, shown when the player picks a kind of pet (§7.4). Other modes, like the example above, are more ruleset files.
 - Each pet save records its `rulesetId`, so changing one mode never changes pets that live in another.
 - **Every ruleset file is complete and self-contained**, like pet files: no inheritance between rulesets. The whole rule order, every number and every variable of a mode can be read in one file. An easy mode or a seasonal event is a full copy with its differences edited in: still data, not a code fork. The validator rejects missing keys, and a test prints the differences between any ruleset and `core:standard`, so reviewers can still see what a mode changes.
 - `resetOn` (`never`, `evolve`, `death`) covers rules such as "care mistakes reset at each evolution".
 
-**What the first version ships (2026-12-23).** The `classic` pack only. The `forest` pack, `Loneliness` and `FullMoon` in this document are examples of additions and are not built.
+**What ships.** The first version (2026-12-23) had the `classic` pack only; `pocket` was added on 2026-12-31. The `forest` pack, `Loneliness` and `FullMoon` in this document are examples of additions and are not built.
 - The remaining numbers of the rule blocks (first timers, nap length, neglect and sickness limits, old age, discipline step) are `globals` too, so none is hard-coded.
 - `classic:strokeCooldown` is a rule block with a variable of the same name. It limits how often stroking cheers the pet up.
 - `misbehaving` is a need of its own in `needs.json`, answered by scolding.
@@ -446,6 +458,7 @@ Notification texts in `needs.json` are keys into `content/strings/` (§4.8). A t
 
 - **The scene format is closed**, like the vocabulary (§5). A track has exactly one of `pet` (a pose name), `prop` (a sprite file in `props/`) or `effect` (an effect id). Optional fields: `at` (top-left corner in the screen's pixels), `moveTo` (slides there in a straight line over the track's time), `fromMs` / `toMs` (default: the whole scene), `frames` and `frameMs` for props, and `"as": "before"` to draw the pet as it was before the action or event. There are no conditions, loops or variables in a scene.
 - **Choices are made outside the scene.** An activity's `scene` is either one id, or rows `{ "when": condition, "scene": id }` checked top to bottom like `evolvesTo`, with a last row that has no condition. The conditions are tested on the state before the action. Example: the flush plays the happy ending only if there was poop to clean.
+- **A scene drawn for a base screen plays on the screens based on it** (§4.7): its positions are multiplied by the scale, and the pet and the props appear in that screen's own art. Its effects must support every such screen.
 - **Who uses scenes:** each activity names its scene (§4.2), and each event in `reactions.json` names one (§4.5). The reaction player in `:shared` plays them.
 - **A missing pose falls back to `idle`**, and the validator warns about it so the gap gets drawn. A pet without `idle` is an error.
 - **Rendering is pure.** `:core`'s `pixel/` package turns a scene, the pet and a time in milliseconds into a `PixelFrame`. Scenes therefore get previews and golden frames on the JVM, like everything else (§10, §11).
@@ -466,7 +479,7 @@ Notification texts in `needs.json` are keys into `content/strings/` (§4.8). A t
 {
   "id": "classic:lcd",
   "width": 32, "height": 16,                                  // in screen pixels
-  "colors": 4,                                                // 4 now; 16 or 256 for colour screens later
+  "colors": 4,                                                // 4, 16 or 256
   "palette": ["#e8e8e0", "#a8a8a0", "#585850", "#101010"],    // one entry per colour; index 0 = lightest
   "defaultLook": "classic:grey"
 }
@@ -497,11 +510,29 @@ Notification texts in `needs.json` are keys into `content/strings/` (§4.8). A t
 - **The tint** maps each pixel's brightness onto a gradient from `dark` to `light`, then mixes it with the original colour by `strength`. At strength 1 a grey screen becomes green, and a colour screen becomes green as well (like playing a colour game on a green handheld). At 0.2 a colour screen gets a faint warm or cool cast. One idea covers both kinds of screen.
 - **Choosing a look.** Each screen names its `defaultLook`. In Settings the player can pick any look ("Screen look"), and the choice is an app preference, not pet state. A new tint or effect mix is one look file. A new kind of effect (beyond tint, dot gap, ghosting and scanlines) is a small change to `LcdView` in `:shared` plus a field here, which needs an architecture update.
 - **Looks are display only.** They never reach `PixelFrame`, golden frames or the simulation. Screen effects in scenes (§4.6, fade or flash) are different: they are part of the picture and do appear in golden frames.
-- **Each ruleset names its screen** (§4.4), and so does every pet, scene and game (§4.1, §4.3, §4.6). The validator checks that everything a ruleset can reach is drawn for that ruleset's screen. A colour pet therefore lives in a ruleset of its own, and each save keeps its screen through its `rulesetId`.
+- **Each ruleset names its screen** (§4.4), and so does every pet, scene and game (§4.1, §4.3, §4.6). The validator checks that everything a ruleset can reach is drawn for that ruleset's screen, or for the screen it is based on. A colour pet therefore lives in a ruleset of its own, and each save keeps its screen through its `rulesetId`.
 - **Sprites store palette numbers, not colours:** `0`–`3` on a 4-colour screen, `0`–`f` on 16, `00`–`ff` on 256.
 - **`PixelFrame` is a screen-sized grid of palette numbers.** The home view, scenes, games and screen effects all work on numbers. Only `LcdView` turns them into colours: palette first, then the look. Golden frames are written with the same characters as sprites. Each screen effect (§6) declares the colour counts it supports, and the validator checks it against every screen that uses it.
 - **Each screen pixel is drawn as a solid square** of device pixels (decision 2026-12-23). `LcdView` picks the largest whole number of device pixels that fits its area, so a low-resolution screen gets big squares and a high-resolution one small squares, and every square is the same size and sharp. A look can then add its dot gap between the squares.
-- **The first screen is the classic one:** `classic:lcd`, 32×16 pixels in four greys, shown with the `classic:grey` look. It stays the only screen until we add a colour one.
+- **The first screen is the classic one:** `classic:lcd`, 32×16 pixels in four greys, shown with the `classic:grey` look.
+- **The colour screen (2026-12-31)** is `pocket:color`: 64×32 pixels, the same 2:1 shape, with 16 colours. Its palette uses only colours a 15-bit handheld could show (every channel is a multiple of 8).
+- **A screen can be based on another** with `basedOn`. Without it, a second mode would need a copy of every scene, activity, game, need and reaction only to change the size of the art.
+
+```jsonc
+// content/screens/pocket-color.json (excerpt)
+{
+  "id": "pocket:color",
+  "width": 64, "height": 32,                                  // a whole number of times the base screen
+  "colors": 16,
+  "basedOn": { "screen": "classic:lcd", "shades": [0, 1, 2, 15] }   // this screen's colour for each shade of the base
+}
+```
+
+  - Whatever is drawn for the base screen also works on this one, enlarged by the scale (here 2) and recoloured through `shades`.
+  - **Redraws replace the enlarged art, one sprite at a time.** A file of the same name in a folder named after the screen (`props/pocket-color/meal.sprite`, `games/classic-rocket/pocket-color/rocket.sprite`) is used instead. It must have the same number of frames as the original, at exactly the scaled size. Whatever is not redrawn is shown enlarged.
+  - A base has 4 colours and is not based on another screen itself.
+  - `ScreenArt` in `:core`'s `pixel/` answers every question about this: scale, shades, which pose, prop or game sprite to draw.
+  - The need bubble, the gestures and the pet's walk count in pixels of the base screen, so they feel the same on both.
 - **Later colour screens** are a screen file plus content drawn for it. 16 colours keep one character per pixel, and 256 colours use two. Beyond 256 colours (direct colour, as on later handhelds) a text format stops being practical; that sprite format, most likely PNG, is decided when we get there. Sprites with their own small palettes (several palettes on one screen) are also left until then.
 - **Names are our own.** Looks are named for what they look like (`pea-green`), not after consoles or other products.
 - The UI kit's icons and font use the same sprite format, coloured by the theme's palette.
@@ -688,7 +719,7 @@ interface SchedulerCheck  { val id: String; fun check(s: PetState, ctx: RuleCtx)
 interface CodeActivity    { val id: String; fun perform(s: PetState, ctx: RuleCtx): Step }
 interface CustomCondition { val id: String; fun test(s: PetState, ctx: RuleCtx): Boolean }
 interface CustomEffect    { val id: String; fun apply(s: PetState, ctx: RuleCtx): Step }
-interface ScreenEffect    { val id: String; val colorCounts: Set<Int>; fun apply(f: PixelFrame, progress: Float): PixelFrame }  // progress 0..1 over its track
+interface ScreenEffect    { val id: String; val colorCounts: Set<Int>; fun apply(f: PixelFrame, progress: Float, colors: Int): PixelFrame }  // progress 0..1 over its track
 
 interface MiniGame<G> {                      // pure state machine on its own pixel canvas
     val id: String
@@ -696,13 +727,13 @@ interface MiniGame<G> {                      // pure state machine on its own pi
     fun start(pet: PetState, params: JsonObject, rng: Rng, setup: GameSetup): G   // setup: game id + loaded content
     fun onInput(g: G, input: GameInput): G   // tap at canvas x,y · rotary steps · back (§8.6)
     fun onTick(g: G): G                      // fixed 30 Hz game tick, so games stay deterministic
-    fun frame(g: G): PixelFrame              // sized for the screen named in game.json
+    fun frame(g: G): PixelFrame              // sized for the pet's screen
     fun result(g: G): GameResult?            // null while running; rewards come from game.json
     fun cue(g: G): String?                   // the cue the last tick raised, if any (§4.3); null by default
 }
 ```
 
-`GameSetup` gives a game its own sprites, the pet's poses and the screen named in `game.json`. `colorCounts` lists the screen colour counts a screen effect supports, so the validator can refuse a scene that uses it on another screen.
+`GameSetup` gives a game its own sprites, the pet's poses and the pet's screen. A game always plays on the grid of the screen named in `game.json`; on a screen based on that one, `GameCanvas` draws the same play with the finer art, so difficulty does not depend on the screen (§4.7). `colorCounts` lists the screen colour counts a screen effect supports, so the validator can refuse a scene that uses it on another screen.
 
 `RuleCtx` gives read access to the pet's params, the ruleset's `globals` and the loaded content. A rule therefore reads `ctx.globals.careCallWindow` instead of hard-coding `14`, which is what makes numbers tunable in data.
 
@@ -804,7 +835,7 @@ sealed interface Action {
     data class Do(val activityId: String, ...) : Action          // care: menu, need bubble, notification button
     data class StartGame(val gameId: String, ...) : Action       // checks refuseIf; draws the game's seed from the pet's Rng
     data class FinishGame(val gameId: String, val result: GameResult, ...) : Action  // applies game.json rewards
-    data class NewEgg(val name: String, ...) : Action            // after the confirm and the name pick; starts a new life (§7.4)
+    data class NewEgg(val name: String, val rulesetId: String?, ...) : Action  // after the confirm, the kind and the name pick; null = the same kind again; starts a new life (§7.4)
     data class Pause(...) : Action                               // from Settings → More, after a confirm (§7.5)
     data class Resume(...) : Action                              // tap "Resume" on the paused home screen
     data class SetActivePeriod(val days: DayKind, val period: ActivePeriod, ...) : Action  // Settings → Active period (§7.7)
@@ -849,6 +880,7 @@ enum class Ending { DIED, RELEASED }
 
 - **The record is updated from events.** A pure function in `:core`, `PlayerRecord.after(step)`, reads the `Hatched`, `Evolved` and `Died` events of each `Step`, and `PetRepository` saves the result in the same write as the pet. The record is tested on the JVM like the simulation.
 - **The family tree comes from eggs.** An old pet can lay an egg before it dies (spec 10 §3.5). Then **New egg** hatches that egg as its child: same family, `parentLifeId` set, generation + 1. Otherwise **New egg** starts a new family. The `NewEgg` action's UUID becomes the new `lifeId`, so no extra randomness is needed.
+- **The player picks the kind of pet with each new egg** (2026-12-31): first the kind (Classic or Colour, one button per ruleset), then the name. A family can therefore change kind between generations. A pet keeps its kind for life. Only the dev panel can move a living pet: a species from another mode brings its ruleset along, and a new ruleset turns the pet into that mode's fallback for its stage.
 - **New egg while the pet is alive is allowed** (decision 2026-12-23), behind a confirm dialog that says the current pet will be released. Its life ends with `ending = RELEASED`, the same as the pet left behind on first pairing (§12). A released pet is not a death, but its age still counts toward `bestAgeDays`.
 - **Showing it** (a family tree screen, a list of past pets) is UI work for later. Everything it needs is already in the record.
 - The record is part of the save, so §9 applies: it has a schema version, new fields get defaults, and golden save fixtures include it.
@@ -996,7 +1028,7 @@ flowchart TB
     HOME -- "tap pet" --> PEEK["Status overlay, 2 s"]
     HOME -- "Play" --> GAME["Game<br/>(game list first if several)"]
     GAME --> RESULT["Result screen"] --> HOME
-    SETTINGS -- "new egg" --> CONFIRM["Pixel confirm dialog"]
+    SETTINGS -- "new egg" --> CONFIRM["Pixel confirm dialog<br/>then kind of pet, then name (§7.4)"]
     HOME -- "the pet has died" --> DEATH["Death screen<br/>New egg: the laid egg, if any (§7.4)"]
     HOME -- "paused" --> PAUSED["Paused banner<br/>Resume (§7.5)"]
     NOTIF["Call notification"] -- "tap body" --> HOME
@@ -1112,7 +1144,7 @@ sealed interface GameInput {
 }
 ```
 
-- `game.json` declares its screen and inputs (§4.3), and the game draws on that screen's size and colours. The generic `GameScreen` scales it into the display and converts each touch into screen-pixel coordinates. Most games therefore need no UI code.
+- `game.json` declares its screen and inputs (§4.3), and the game plays on that screen's grid, also when the pet's screen is based on it and shows finer art (§4.7). The generic `GameScreen` scales it into the display and converts each touch into coordinates on that grid. Most games therefore need no UI code.
 - **Every game must be playable with taps alone**; the validator enforces it. Rotary is an optional extra.
 - **Rotary in games:** the watch sends at most one `Rotate` step per bezel detent, and adds up the finer movements of a crown until they make one.
 - **Rocket's buttons:** `RocketScreen` puts them above and below the game, or both at its right side when that gives bigger pixels, as on a phone held sideways. They act on the press, not on the release, and everything on the upper or lower half of the display counts as that button, so they can't be missed.
@@ -1177,10 +1209,10 @@ flowchart LR
 These **contract tests** in `:core` iterate over everything loaded, so a new pet, activity, game or rule is covered the moment it exists:
 
 - **Content:** unique ids; every referenced id exists (pets, sprites, poses, props, scenes, catalog code); every condition and effect names a known stat, variable or flag; every variable is declared; value ranges are sane; every file and folder is named after its id (§4).
-- **Needs and UI content:** every need's quick actions and `open` screen exist; every icon fits its slot on the pixel grid; every pet, activity, game and need has English text (§4.8); every sound parses and every sound a reaction names exists (§4.9); every character of every string exists in the pixel font; every name in `names.json` is three letters A–Z with no duplicates (§4.8); `chance` appears only where the simulation evaluates it (§5).
+- **Needs and UI content:** every need's quick actions and `open` screen exist; every icon fits its slot on the pixel grid; every pet, activity, game, need and ruleset has English text (§4.8); every sound parses and every sound a reaction names exists (§4.9); every character of every string exists in the pixel font; every name in `names.json` is three letters A–Z with no duplicates (§4.8); `chance` appears only where the simulation evaluates it (§5).
 - **Evolution graph:** every pet is reachable from its ruleset's `start`, and every non-final pet has a fallback row (no dead ends). Unreachable rows, hidden behind an unconditional row, are flagged.
-- **Screens, sprites and scenes:** everything a ruleset reaches is drawn for the ruleset's screen, and every sprite uses only palette numbers that screen has (§4.7); sizes fit the screen and frame dimensions are consistent per pose; every scene track names one existing pose, prop or effect and stays inside the scene's length; a pose a scene needs but a pet lacks is a warning (it falls back to `idle`).
-- **Golden LCD frames:** every pet × pose, every pet × scene (a few sampled times each), the home view in each state, and every game's first frames are rendered to text snapshots. A diff appears in review when art or rendering changes.
+- **Screens, sprites and scenes:** everything a ruleset reaches is drawn for the ruleset's screen, and every sprite uses only palette numbers that screen has (§4.7); a screen based on another is a whole number of times its size, and every redraw has the frames of its original at that scale (§4.7); sizes fit the screen and frame dimensions are consistent per pose; every scene track names one existing pose, prop or effect and stays inside the scene's length; a pose a scene needs but a pet lacks is a warning (it falls back to `idle`).
+- **Golden LCD frames:** every pet × pose, every pet × scene (a few sampled times each), the home view in each state, and every game's first frames, on every ruleset's screen, are rendered to text snapshots. A diff appears in review when art or rendering changes.
 - **Games:** every game declares `tap` among its inputs; random-input fuzzing (taps anywhere on the canvas, plus rotary if declared) with fixed seeds must always finish and return a `GameResult`. Rewards are applied to a sample pet and validated.
 - **Gestures and the player record:** every activity with a `gesture` also has a menu entry (§8.1); for each home layout and watch size, the pet and the poop are drawn outside the system edge zones (§8.1; a Compose test in `:shared`); replaying a series of lives gives the expected player record (§7.4).
 - **Rulesets:** every ruleset is complete (all keys present, every rule and check id in the catalog), and a readable diff against `core:standard` is printed for review; for every ruleset, catch-up stays deterministic and split-invariant (catching up in two parts gives the same state as in one, as in spec 10's V15); merging two devices' logs gives the same pet and record whichever device merges, in whatever order and however many steps (§12).
@@ -1257,6 +1289,7 @@ This revision adds two things that make networked features easier:
 | Add a screen effect | `ScreenEffect` + `Catalog` line | Yes, one class | Usable in every scene |
 | Change the look | `themes/<id>.json` | No | Previews |
 | Change the pet's screen (resolution, colours) | `content/screens/<id>.json`, named by a ruleset | No | Screen checks over all content, previews, golden frames |
+| Add a finer or more colourful screen without redrawing everything | `basedOn` in `content/screens/<id>.json`; redraws in `props/<screen>/` and `games/<id>/<screen>/` | No | Enlarged art for the rest, redraw checks, golden frames |
 | Add a screen look (a tint such as green, dot gap, ghosting, scanlines) | `content/looks/<id>.json` | No | Previews; selectable in Settings |
 | Add or translate text | `content/strings/<language>.json` | No | English coverage and font glyph checks |
 | Rename or retire a pet | `replaces` on the successor | No | Save-fixture protection |

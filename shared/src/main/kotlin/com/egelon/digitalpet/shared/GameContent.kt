@@ -16,6 +16,7 @@ import com.egelon.digitalpet.core.model.PetState
 import com.egelon.digitalpet.core.pixel.HomeView
 import com.egelon.digitalpet.core.pixel.PixelFont
 import com.egelon.digitalpet.core.pixel.SceneRenderer
+import com.egelon.digitalpet.core.pixel.ScreenArt
 import java.io.File
 import java.util.Locale
 
@@ -32,6 +33,8 @@ class GameContent(val content: Content, private val language: String = Locale.ge
 
     fun screenOf(state: PetState?): ScreenDef =
         content.screens.getValue(content.ruleset(state?.rulesetId ?: Content.DEFAULT_RULESET).screen)
+
+    fun artOf(state: PetState?): ScreenArt = content.art(screenOf(state).id)
 
     fun look(screen: ScreenDef, chosen: String?): LookDef =
         content.looks[chosen] ?: content.looks.getValue(screen.defaultLook)

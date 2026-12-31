@@ -61,7 +61,8 @@ fun GameScreen(model: PetViewModel, ui: PetUi, modifier: Modifier = Modifier, on
 
 @Composable
 private fun GameCanvas(play: GamePlay, ui: PetUi, modifier: Modifier, onInput: (GameInput) -> Unit) {
-    val screen = ui.game.content.screens.getValue(ui.game.content.games.getValue(play.gameId).screen)
+    val art = ui.game.artOf(ui.snapshot.pet)
+    val screen = art.screen
     var glass by remember { mutableStateOf(Offset.Zero) }
     var root by remember { mutableStateOf(Offset.Zero) }
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -83,8 +84,8 @@ private fun GameCanvas(play: GamePlay, ui: PetUi, modifier: Modifier, onInput: (
                         val spot = (root + touch - glass) / pixel.toFloat()
                         onInput(
                             GameInput.Tap(
-                                (spot.x.toInt() - LCD_BORDER).coerceIn(0, screen.width - 1),
-                                (spot.y.toInt() - LCD_BORDER).coerceIn(0, screen.height - 1),
+                                ((spot.x.toInt() - LCD_BORDER) / art.scale).coerceIn(0, art.columns - 1),
+                                ((spot.y.toInt() - LCD_BORDER) / art.scale).coerceIn(0, art.rows - 1),
                             ),
                         )
                     }

@@ -39,12 +39,13 @@ private enum class Side(val icon: String, val label: String) {
 
 @Composable
 internal fun RocketScreen(play: GamePlay, ui: PetUi, modifier: Modifier, onInput: (GameInput) -> Unit) {
-    val screen = ui.game.content.screens.getValue(ui.game.content.games.getValue(play.gameId).screen)
+    val art = ui.game.artOf(ui.snapshot.pet)
+    val screen = art.screen
     val isRound = LocalRetro.current.isRound
     val density = LocalDensity.current
     var pressed by remember { mutableStateOf(emptySet<Side>()) }
     val press by rememberUpdatedState { side: Side ->
-        onInput(GameInput.Tap(screen.width / 2, if (side == Side.UP) 0 else screen.height - 1))
+        onInput(GameInput.Tap(art.columns / 2, if (side == Side.UP) 0 else art.rows - 1))
     }
     BoxWithConstraints(
         modifier.fillMaxSize().pointerInput(Unit) {

@@ -2,9 +2,12 @@ package com.egelon.digitalpet.core.contract
 
 import com.egelon.digitalpet.core.TestContent
 import com.egelon.digitalpet.core.catalog.GameInput
+import com.egelon.digitalpet.core.content.GameDef
 import com.egelon.digitalpet.core.content.GameInputKind
+import com.egelon.digitalpet.core.content.RulesetDef
 import com.egelon.digitalpet.core.model.Action
 import com.egelon.digitalpet.core.model.Now
+import com.egelon.digitalpet.core.model.Stage
 import com.egelon.digitalpet.core.scenarios.full
 import com.egelon.digitalpet.core.scenarios.scenario
 import kotlin.random.Random
@@ -18,11 +21,14 @@ class GameContract {
     private val simulation = TestContent.simulation
 
     @Test
-    fun randomInputAlwaysFinishes() = content.games.values.forEach { def ->
-        val screen = content.screens.getValue(def.screen)
+    fun randomInputAlwaysFinishes() = content.rulesets.values.forEach { ruleset -> content.games.values.forEach { finishes(it, ruleset) } }
+
+    private fun finishes(def: GameDef, ruleset: RulesetDef) {
+        val screen = content.screens.getValue(ruleset.screen)
+        val art = content.art(ruleset.screen)
         repeat(50) { seed ->
-            scenario("${def.id} finishes") {
-                start(species = "classic:child", at = "12:00") { full().copy(rngSeed = seed.toLong()) }
+            scenario("${def.id} finishes", ruleset.id) {
+                start(species = ruleset.fallbacks.getValue(Stage.CHILD), at = "12:00") { full().copy(rngSeed = seed.toLong()) }
                 assertEquals(null, submit(Action.StartGame(def.id, uuid())).refusal)
                 val random = Random(seed)
                 val session = simulation.startGame(def.id, pet)
@@ -32,7 +38,7 @@ class GameContract {
                         val rotate = GameInputKind.ROTATE in def.inputs && random.nextBoolean()
                         session.input(
                             if (rotate) GameInput.Rotate(random.nextInt(-3, 4))
-                            else GameInput.Tap(random.nextInt(screen.width), random.nextInt(screen.height)),
+                            else GameInput.Tap(random.nextInt(art.columns), random.nextInt(art.rows)),
                         )
                     }
                     session.tick()

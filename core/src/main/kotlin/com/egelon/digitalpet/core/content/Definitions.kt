@@ -189,7 +189,11 @@ data class ScreenDef(
     val colors: Int,
     val palette: List<String>,
     val defaultLook: String,
+    val basedOn: BasedOn? = null,
 )
+
+@Serializable
+data class BasedOn(val screen: String, val shades: List<Int>)
 
 @Serializable
 data class TintDef(val dark: String, val light: String, val strength: Float)

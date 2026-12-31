@@ -17,7 +17,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
-import com.egelon.digitalpet.core.content.ScreenDef
+import com.egelon.digitalpet.core.pixel.ScreenArt
 
 private const val COLUMNS = 11
 private const val ROWS = 11
@@ -27,19 +27,20 @@ private const val TAIL_ROW = 8
 fun PixelBubble(
     icon: String,
     description: String,
-    screen: ScreenDef,
-    pixel: Int,
+    art: ScreenArt,
+    dot: Int,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val kit = LocalRetro.current
-    val look = kit.look(screen)
-    val painter = remember(screen, look) { LcdPainter(screen, look) }
+    val pixel = dot * art.scale
+    val look = kit.look(art.screen)
+    val painter = remember(art, look) { LcdPainter(art.screen, look) }
     val sprite = kit.icon(icon)
     val density = LocalDensity.current
     val width = with(density) { ((COLUMNS + 1) * pixel).toDp() }
     val height = with(density) { (ROWS * pixel).toDp() }
-    val left = (screen.width - COLUMNS - 1) * pixel
+    val left = (art.columns - COLUMNS - 1) * pixel
     Spacer(
         modifier
             .offset { IntOffset(left, 0) }

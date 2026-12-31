@@ -43,14 +43,14 @@ class Scenario(private val name: String, private val ruleset: String) {
 
     fun keepHours(hours: ActivePeriods) = DayKind.entries.forEach { submit(Action.SetActivePeriod(it, hours[it], uuid())) }
 
-    fun start(species: String = "classic:egg", at: String = "10:00", day: Int = 0, change: PetState.() -> PetState = { this }) {
+    fun start(species: String? = null, at: String = "10:00", day: Int = 0, change: PetState.() -> PetState = { this }) {
         val (hour, minute) = at.split(':').map(String::toInt)
         nowMs = (20_000 + day) * DAY_MS + (hour * 60 + minute) * MINUTE_MS
         val step = simulation.start(Action.NewEgg("PIP", uuid()), now, ruleset)
         record = record.after(step)
         val egg = step.state
         val ctx = RuleCtx(TestContent.content, Catalog, TestContent.content.ruleset(ruleset), nowMs, 0)
-        pet = (if (species == egg.species) egg else become(egg, TestContent.content.pet(species), ctx)).change()
+        pet = (if (species == null) egg else become(egg, TestContent.content.pet(species), ctx)).change()
     }
 
     fun wait(duration: Duration) {

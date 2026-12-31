@@ -48,6 +48,7 @@ fun PetScreen(
     onNeed: (Pair<String, NeedDef>) -> Unit,
 ) {
     val pet = ui.snapshot.pet ?: return
+    val art = ui.game.artOf(pet)
     val kit = LocalRetro.current
     val scenes by model.scenes.collectAsStateWithLifecycle()
     val playing = scenes.firstOrNull()
@@ -56,7 +57,7 @@ fun PetScreen(
     var peeking by remember { mutableStateOf(false) }
     val time = rememberTime(if (kit.still) 0 else HOME_STEP_MS)
     val picture = remember(ui.game, pet, hasBubble, time) { ui.game.homeView.picture(pet, time, hasBubble) }
-    val sceneFrame = playing?.let { rememberSceneFrame(it, ui, kit.still, model::sceneEnded) }
+    val sceneFrame = playing?.let { rememberSceneFrame(it, ui, art.screen.id, kit.still, model::sceneEnded) }
     val touch = PetTouch(
         onTap = {
             peeking = true
@@ -73,16 +74,16 @@ fun PetScreen(
     }
     LcdView(
         frame = sceneFrame ?: picture.frame,
-        screen = ui.game.screenOf(pet),
+        screen = art.screen,
         pixel = pixel,
         description = describe(ui, pet),
         modifier = modifier,
     ) {
         Box(
-            Modifier.fillMaxSize().petGestures(pixel, reach, { picture.takeIf { playing == null } }, touch),
+            Modifier.fillMaxSize().petGestures(pixel, art.scale, reach, { picture.takeIf { playing == null } }, touch),
         )
         if (need != null && hasBubble) {
-            PixelBubble(need.second.icon, kit.text("need:${need.first}"), ui.game.screenOf(pet), pixel) { onNeed(need) }
+            PixelBubble(need.second.icon, kit.text("need:${need.first}"), art, pixel) { onNeed(need) }
         }
         if (peeking) Peek(pet)
     }
@@ -106,6 +107,7 @@ private fun BoxScope.Peek(pet: PetState) {
 private fun rememberSceneFrame(
     playing: Playing,
     ui: PetUi,
+    screenId: String,
     still: Boolean,
     onEnd: (Int) -> Unit,
 ): PixelFrame {
@@ -124,8 +126,8 @@ private fun rememberSceneFrame(
         onEnd(playing.number)
     }
     val shown = minOf(elapsed, scene.lengthMs - 1L).toInt()
-    return remember(playing.number, shown) {
-        ui.game.scenes.frame(scene, playing.play.species, playing.play.speciesBefore, shown)
+    return remember(playing.number, shown, screenId) {
+        ui.game.scenes.frame(scene, playing.play.species, playing.play.speciesBefore, shown, screenId)
     }
 }
 

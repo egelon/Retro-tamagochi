@@ -9,6 +9,7 @@ import com.egelon.digitalpet.core.content.ContentLoader
 import com.egelon.digitalpet.core.engine.PetSimulation
 import com.egelon.digitalpet.core.model.Action
 import com.egelon.digitalpet.core.model.Now
+import com.egelon.digitalpet.core.model.Stage
 import com.egelon.digitalpet.core.pixel.PixelFrame
 import com.egelon.digitalpet.shared.BuildConfig
 import com.egelon.digitalpet.shared.GameContent
@@ -38,18 +39,22 @@ class PoseProvider : PreviewParameterProvider<FramePreview> {
 
 class SceneProvider : PreviewParameterProvider<FramePreview> {
     override val values = PreviewContent.game.content.pets.keys.asSequence().flatMap { pet ->
+        val screen = PreviewContent.game.content.pet(pet).def.screen
         PreviewContent.game.content.scenes.values.map { scene ->
-            val frame = PreviewContent.game.scenes.frame(scene, pet, pet, scene.lengthMs / 2)
-            FramePreview("$pet ${scene.id}", scene.screen, null, frame)
+            val frame = PreviewContent.game.scenes.frame(scene, pet, pet, scene.lengthMs / 2, screen)
+            FramePreview("$pet ${scene.id}", screen, null, frame)
         }
     }
 }
 
 class GameProvider : PreviewParameterProvider<FramePreview> {
-    override val values = PreviewContent.game.content.games.values.asSequence().map { game ->
+    override val values = PreviewContent.game.content.games.values.asSequence().flatMap { game ->
         val simulation = PetSimulation(PreviewContent.game.content)
-        val pet = simulation.start(Action.NewEgg("PIP", "preview"), Now(0, 0)).state.copy(species = "classic:child")
-        FramePreview(game.id, game.screen, null, simulation.startGame(game.id, pet).frame())
+        PreviewContent.game.content.rulesets.values.map { ruleset ->
+            val egg = simulation.start(Action.NewEgg("PIP", "preview"), Now(0, 0), ruleset.id).state
+            val pet = egg.copy(species = ruleset.fallbacks.getValue(Stage.CHILD))
+            FramePreview("${game.id} ${ruleset.id}", ruleset.screen, null, simulation.startGame(game.id, pet).frame())
+        }
     }
 }
 

@@ -56,7 +56,10 @@ sealed interface Route {
     data object ConfirmNewEgg : Route
 
     @Serializable
-    data object PickName : Route
+    data object PickKind : Route
+
+    @Serializable
+    data class PickName(val rulesetId: String) : Route
 }
 
 @Stable

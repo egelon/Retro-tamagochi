@@ -96,7 +96,7 @@ fun HomeControls(ui: PetUi, model: PetViewModel, navigator: Navigator, alignment
     when {
         ui.phase == PetPhase.WELCOME -> WelcomeScreen(ui, model, list)
         notice != null && !seen -> NoticeScreen(notice, ui, model, list) { seen = true }
-        pet == null -> MenuScreen(Route.PickName, ui, model, navigator, list)
+        pet == null -> MenuScreen(Route.PickKind, ui, model, navigator, list)
         ui.phase == PetPhase.DEAD -> PixelList(farewellRows(ui, navigator), text = farewellText(ui, pet), state = list)
         ui.phase == PetPhase.PAUSED -> PixelList(listOf(PixelRow(ui.game.text("ui:resume"), "check", onClick = model::resume)), state = list)
         else -> CareGrid(ui, model, navigator, alignment)

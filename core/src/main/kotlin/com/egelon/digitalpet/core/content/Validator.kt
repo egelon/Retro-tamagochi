@@ -46,6 +46,37 @@ class Validator(private val content: Content, private val catalog: Catalog = Cat
         screen.palette.forEachIndexed { index, color -> color(color, file, "$.palette[$index]") }
         check(screen.defaultLook in content.looks, file, "$.defaultLook") { "unknown look \"${screen.defaultLook}\"" }
         check(screen.width in 1..512 && screen.height in 1..512, file, "$") { "unreasonable size" }
+        screen.basedOn?.let { basedOn(screen, it, file) }
+    }
+
+    private fun basedOn(screen: ScreenDef, basis: BasedOn, file: String) {
+        val base = content.screens[basis.screen]
+            ?: return error(file, "$.basedOn.screen", "unknown screen \"${basis.screen}\"")
+        check(base.basedOn == null, file, "$.basedOn.screen") { "\"${base.id}\" is based on another screen itself" }
+        val scale = screen.width / base.width
+        check(scale >= 1 && screen.width == base.width * scale && screen.height == base.height * scale, file, "$.basedOn") {
+            "must be a whole number of times larger than \"${base.id}\""
+        }
+        check(basis.shades.size == base.colors && basis.shades.all { it in 0 until screen.colors }, file, "$.basedOn.shades") {
+            "needs a colour for each of the ${base.colors} colours of \"${base.id}\""
+        }
+        val folder = ContentLoader.fileName(screen.id)
+        content.redrawnProps[screen.id].orEmpty().forEach { (name, sheet) ->
+            redrawn(sheet, content.props[name], screen, scale, "props/$folder/$name")
+        }
+        content.redrawnGameSprites[screen.id].orEmpty().forEach { (game, sheets) ->
+            sheets.forEach { (name, sheet) ->
+                redrawn(sheet, content.gameSprites[game]?.get(name), screen, scale, "games/${ContentLoader.fileName(game)}/$folder/$name")
+            }
+        }
+    }
+
+    private fun redrawn(sheet: List<Sprite>, original: List<Sprite>?, screen: ScreenDef, scale: Int, file: String) {
+        if (original == null) return error(file, "$", "there is no original with this name")
+        sprites(sheet, screen, file, "$")
+        check(sheet.map { it.width to it.height } == original.map { it.width * scale to it.height * scale }, file, "$") {
+            "needs the frames of the original at $scale times their size"
+        }
     }
 
     private fun look(look: LookDef) {
@@ -160,6 +191,7 @@ class Validator(private val content: Content, private val catalog: Catalog = Cat
         def.schedulerChecks.forEachIndexed { index, id ->
             check(catalog.schedulerChecks.any { it.id == id }, file, "$.schedulerChecks[$index]") { "\"$id\" is not in the catalog" }
         }
+        english(def.id, file, "$.id")
         def.vars.forEach { (name, variable) ->
             check(name !in Stats.stats && name !in Stats.flags, file, "$.vars.$name") { "is already a built-in name" }
             check(variable.default in 0..variable.max, file, "$.vars.$name.default") { "must be between 0 and max" }
@@ -193,7 +225,7 @@ class Validator(private val content: Content, private val catalog: Catalog = Cat
     }
 
     private fun screens(actual: String, ruleset: RulesetDef, file: String) =
-        check(actual == ruleset.screen, file, "$.screen") { "${ruleset.id} is played on \"${ruleset.screen}\"" }
+        check(ruleset.screen !in content.screens || content.art(ruleset.screen).shows(actual), file, "$.screen") { "${ruleset.id} is played on \"${ruleset.screen}\"" }
 
     private fun reachable(start: String): Set<String> {
         val seen = mutableSetOf<String>()
@@ -244,8 +276,8 @@ class Validator(private val content: Content, private val catalog: Catalog = Cat
     private fun sceneEffect(id: String, screen: ScreenDef?, file: String, path: String) {
         val effect = catalog.screenEffects.firstOrNull { it.id == id }
             ?: return error(file, "$path.effect", "\"$id\" is not in the catalog")
-        check(screen == null || screen.colors in effect.colorCounts, file, "$path.effect") {
-            "\"$id\" does not support ${screen?.colors} colours"
+        content.screens.values.filter { it.id == screen?.id || it.basedOn?.screen == screen?.id }.forEach { shown ->
+            check(shown.colors in effect.colorCounts, file, "$path.effect") { "\"$id\" does not support ${shown.colors} colours" }
         }
     }
 
