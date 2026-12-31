@@ -28,7 +28,8 @@
     "refuse": { "frames": ["refuse.sprite#0", "refuse.sprite#1"], "frameMs": 300 },
     "sleep": { "frames": ["sleep.sprite#0", "sleep.sprite#1"], "frameMs": 1000 },
     "sick": { "frames": ["sick.sprite#0", "sick.sprite#1"], "frameMs": 600 },
-    "sad": { "frames": ["sad.sprite#0", "sad.sprite#1"], "frameMs": 900 }
+    "sad": { "frames": ["sad.sprite#0", "sad.sprite#1"], "frameMs": 900 },
+    "dead": { "frames": ["dead.sprite#0", "dead.sprite#1"], "frameMs": 900 }
   },
   "evolvesTo": []
 }

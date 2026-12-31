@@ -13,10 +13,14 @@ class Pet(val def: PetDef, val poses: Map<String, Pose>) {
     val id: String get() = def.id
     val isFinal: Boolean get() = def.evolvesTo.isEmpty()
 
-    fun pose(name: String): Pose = poses[name] ?: poses.getValue(IDLE)
+    val liesInState: Boolean get() = DEAD in poses
+
+    fun pose(name: String): Pose = poses[name] ?: poses[SAD].takeIf { name == DEAD } ?: poses.getValue(IDLE)
 
     companion object {
         const val IDLE = "idle"
+        const val SAD = "sad"
+        const val DEAD = "dead"
     }
 }
 

@@ -261,7 +261,7 @@ class Validator(private val content: Content, private val catalog: Catalog = Cat
     private fun scenePose(pose: String, file: String, path: String) {
         val drawn = content.pets.values.filter { it.def.stage != Stage.EGG }
         check(drawn.any { pose in it.poses }, file, "$path.pet") { "no pet has a \"$pose\" pose" }
-        drawn.filter { pose !in it.poses }.forEach {
+        drawn.filter { pose !in it.poses && pose != Pet.DEAD }.forEach {
             warn("pets/${ContentLoader.fileName(it.id)}/pet.json", "$.poses", "no \"$pose\" pose for $file; it falls back to idle")
         }
     }

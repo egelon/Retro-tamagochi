@@ -8,6 +8,7 @@ import com.egelon.digitalpet.core.content.ContentLoader
 import com.egelon.digitalpet.core.content.RulesetDef
 import com.egelon.digitalpet.core.content.Validator
 import com.egelon.digitalpet.core.engine.PetSimulation
+import com.egelon.digitalpet.core.model.Stage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -111,6 +112,19 @@ class ContentContract {
                 content.redrawnGameSprites.getValue(screen.id).values.flatMap { it.values }.flatten()
             assertEquals((0 until screen.colors).toSet(), (pets + redrawn).flatMap { it.colors }.toSet())
         }
+    }
+
+    @Test
+    fun theFlameGoesOutWhenAColourPetDies() {
+        val content = TestContent.content
+        val flame = setOf(4, 6)
+        content.pets.values.filter { it.id.startsWith("pocket:") && it.def.stage != Stage.EGG }.forEach { pet ->
+            assertTrue(pet.id, pet.liesInState)
+            assertTrue(pet.id, pet.pose("dead").frames.none { frame -> frame.colors.any { it in flame } })
+            assertTrue(pet.id, pet.pose("sad").frames.all { frame -> frame.colors.any { it in flame } })
+        }
+        val classic = content.pet("classic:child")
+        assertEquals(classic.pose("sad"), classic.pose("dead"))
     }
 
     private fun errorsAfter(file: String, change: (String) -> String): List<String> {

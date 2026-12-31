@@ -26,6 +26,7 @@
 > - 2026-12-30: a fourth game, **Rocket** (§4.3), with up and down buttons as the first custom game screen (§6, §8.6).
 > - 2026-12-31: a second mode, **Colour** (`pocket:standard`, §4.4): a 64×32 screen with 16 colours and its own line of original creatures. A screen can be **based on** another one and show its art enlarged (`basedOn`, §4.7), so the colour mode does not copy every scene, prop and game. The player picks the kind of pet with each new egg (§7.4).
 > - 2026-12-31: a **snack** also takes the edge off an empty stomach, and its scene ends with a happy pet and hearts (§4.2).
+> - 2026-12-31: **too many snacks make the pet sick** (§4.2). The colour mode's creatures are redrawn as one line of fire lizards (§4.4).
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -279,21 +280,26 @@ All content files are JSON, read by kotlinx.serialization with `allowComments = 
   "id": "classic:snack",
   "menu": { "icon": "food", "group": "food", "order": 1 },
   "refuseIf": null,
-  "scene": "classic:feed-snack",         // or rows: [{ "when": …, "scene": … }, …, { "scene": … }] (§4.6)
+  "scene": [ { "when": { … "snackLoad" ≥ 181, not sick … }, "scene": "classic:feed-snack-too-many" },
+             { "scene": "classic:feed-snack" } ],     // or a single id (§4.6)
   "effects": [
     { "type": "set", "name": "lastFedSnack", "value": 1 },
     { "type": "add", "name": "happy",  "by": 4, "max": 15 },
     { "type": "if", "cond": { "type": "stat", "name": "hunger", "max": 3 },
       "then": [ { "type": "set", "name": "hunger", "value": 4 } ] },     // an empty stomach gets one heart
     { "type": "add", "name": "weight", "by": 2 },
-    { "type": "if", "cond": { "type": "flag", "name": "sick", "is": false },
-      "then": [ { "type": "add", "name": "sickCounter", "by": -1, "min": 0 } ] },
+    { "type": "add", "name": "snackLoad", "by": 60 },                    // an hour to digest
+    { "type": "if", "cond": { "type": "all", "of": [ { "type": "var", "name": "snackLoad", "min": 241 },
+                                                     { "type": "flag", "name": "sick", "is": false } ] },
+      "then": [ { "type": "set", "name": "sickCounter", "value": 0 },    // sick at once
+                { "type": "set", "name": "snackLoad", "value": 0 } ] },
     { "type": "code", "id": "classic:clearCallIfMetersFilled" }
   ]
 }
 ```
 
 - **What a snack is for (2026-12-31).** It cheers the pet up by one heart. When the pet has no full hunger heart left, it also brings hunger up to one heart, enough to answer the call. It never fills the pet further: that takes meals. Every snack adds weight.
+- **Too many snacks make the pet sick (2026-12-31).** The variable `snackLoad` counts the minutes of snack still to digest: 60 for each snack, one less every minute, also at night (rule block `classic:snackDigestion`). A snack that takes it above 240, such as the fifth within an hour, ends in a scene with a queasy pet, and the pet falls sick at once through the ordinary `core:sickness` check. So it calls, needs medicine and counts as one of the stage's sicknesses like any other. One snack an hour is always safe. This replaces the old hidden effect of one minute off `sickCounter` per snack.
 - An activity can also be started by a gesture on the pet, with `"gesture": "stroke"` or `"swipe-poop"` (§8.1).
 - A **new food or toy** is a copy of this file with other numbers, plus a prop sprite and a copied scene if it should look different (§4.6).
 - An activity with genuinely unusual behaviour sets `"code": "classic:discipline"` instead of `effects`. The behaviour is then a Kotlin class in `catalog/` (§6), but the menu entry, icon and scene still come from data.
@@ -391,7 +397,7 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
 
 - **Two modes (2026-12-31; one until then):**
   - `core:standard`, **Classic**. Its numbers start from spec 10 and are tuned freely from there (balance report, §11).
-  - `pocket:standard`, **Colour**: a full copy with the same mechanics and numbers, its own pets (the `pocket` pack) and the screen `pocket:color` (§4.7). Its pets are original creatures in the style of pocket-monster games: Leaf egg → Nubbin → Tuftle → Quillow → Verdane, or Thornox after three care or discipline mistakes as a teen.
+  - `pocket:standard`, **Colour**: a full copy with the same mechanics and numbers, its own pets (the `pocket` pack) and the screen `pocket:color` (§4.7). Its pets are one line of original fire lizards in the style of pocket-monster games, orange with a flame mane, cheek frills, dark socks and a burning, banded tail whose flame shrinks when they are sad or sick: Ember egg → Cindling → Smoldrel → Scaldrake → Pyrador, or the ash-grey, horned Ashmaw after three care or discipline mistakes as a teen.
 - Every ruleset has a name in `strings/`, shown when the player picks a kind of pet (§7.4). Other modes, like the example above, are more ruleset files.
 - Each pet save records its `rulesetId`, so changing one mode never changes pets that live in another.
 - **Every ruleset file is complete and self-contained**, like pet files: no inheritance between rulesets. The whole rule order, every number and every variable of a mode can be read in one file. An easy mode or a seasonal event is a full copy with its differences edited in: still data, not a code fork. The validator rejects missing keys, and a test prints the differences between any ruleset and `core:standard`, so reviewers can still see what a mode changes.
@@ -400,6 +406,7 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
 **What ships.** The first version (2026-12-23) had the `classic` pack only; `pocket` was added on 2026-12-31. The `forest` pack, `Loneliness` and `FullMoon` in this document are examples of additions and are not built.
 - The remaining numbers of the rule blocks (first timers, nap length, neglect and sickness limits, old age, discipline step) are `globals` too, so none is hard-coded.
 - `classic:strokeCooldown` is a rule block with a variable of the same name. It limits how often stroking cheers the pet up.
+- `classic:snackDigestion` works the same way with `snackLoad` (§4.2).
 - `misbehaving` is a need of its own in `needs.json`, answered by scolding.
 - A sleeping pet refuses snacks as well as meals, and leaving the lights on counts as a mistake only if they are on.
 - A tap on the pet plays the `classic:greet` scene.
@@ -460,7 +467,8 @@ Notification texts in `needs.json` are keys into `content/strings/` (§4.8). A t
 - **Choices are made outside the scene.** An activity's `scene` is either one id, or rows `{ "when": condition, "scene": id }` checked top to bottom like `evolvesTo`, with a last row that has no condition. The conditions are tested on the state before the action. Example: the flush plays the happy ending only if there was poop to clean.
 - **A scene drawn for a base screen plays on the screens based on it** (§4.7): its positions are multiplied by the scale, and the pet and the props appear in that screen's own art. Its effects must support every such screen.
 - **Who uses scenes:** each activity names its scene (§4.2), and each event in `reactions.json` names one (§4.5). The reaction player in `:shared` plays them.
-- **A missing pose falls back to `idle`**, and the validator warns about it so the gap gets drawn. A pet without `idle` is an error.
+- **`dead` is an optional pose (2026-12-31).** The farewell scene shows it, and a pet that has one also lies beside the gravestone on the home view. Without it the farewell shows `sad` and the home view only the gravestone. The colour mode's fire lizards have one: the flame on their tail and head is out, and only smoke is left.
+- **Any other missing pose falls back to `idle`**, and the validator warns about it so the gap gets drawn. A pet without `idle` is an error.
 - **Rendering is pure.** `:core`'s `pixel/` package turns a scene, the pet and a time in milliseconds into a `PixelFrame`. Scenes therefore get previews and golden frames on the JVM, like everything else (§10, §11).
 - **Reduce motion** (the system's remove-animations setting) shows a scene's last frame instead of playing it.
 

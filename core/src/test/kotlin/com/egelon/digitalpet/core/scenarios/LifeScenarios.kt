@@ -247,8 +247,45 @@ class LifeScenarios {
         val weight = pet.weight
         repeat(3) { act("classic:snack") }
         expect("only happiness and weight keep growing") { heartsOf(it.hunger) == 1 && it.happy == 15 && it.weight == weight + 6 }
+        wait(1.minutes)
+        expect("four snacks are still fine") { !it.sick }
         act("classic:meal")
         expect("a meal fills further") { heartsOf(it.hunger) == 2 }
+    }
+
+    @Test
+    fun `a fifth snack within the hour makes the pet sick, and medicine helps`() = scenario("too many snacks") {
+        start(species = "classic:child", at = "12:00") { full() }
+        repeat(4) { act("classic:snack") }
+        wait(30.minutes)
+        expect("not yet") { !it.sick }
+        act("classic:snack")
+        wait(1.minutes)
+        expect("sick from snacks") { it.sick && it.dosesLeft > 0 }
+        assertEquals(1, events.count { it.name == EventName.Called && it.reason == "sick" })
+        repeat(pet.dosesLeft) { act("classic:medicine") }
+        act("classic:snack")
+        wait(1.minutes)
+        expect("cured, and one snack is fine again") { !it.sick }
+    }
+
+    @Test
+    fun `a snack an hour never makes the pet sick`() = scenario("steady snacks") {
+        start(species = "classic:child", at = "10:00") { full() }
+        repeat(8) {
+            act("classic:snack")
+            act("classic:flush")
+            wait(60.minutes)
+        }
+        expect("healthy") { !it.sick }
+    }
+
+    @Test
+    fun `a save from before snacks were counted still works`() = scenario("old save") {
+        start(species = "classic:child", at = "12:00") { full().let { it.copy(vars = it.vars - "snackLoad") } }
+        repeat(5) { act("classic:snack") }
+        wait(1.minutes)
+        expect("sick from snacks") { it.sick }
     }
 
     @Test

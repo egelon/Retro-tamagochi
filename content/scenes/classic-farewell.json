@@ -3,7 +3,7 @@
   "screen": "classic:lcd",
   "lengthMs": 7000,
   "tracks": [
-    { "pet": "sad", "at": [8, 0], "toMs": 3000 },
+    { "pet": "dead", "at": [8, 0], "toMs": 3000 },
     { "effect": "core:fade", "fromMs": 1000, "toMs": 3000 },
     { "prop": "grave.sprite", "at": [1, 4], "frames": [0, 1], "frameMs": 900, "fromMs": 3000 },
     {

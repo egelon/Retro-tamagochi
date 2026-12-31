@@ -1,0 +1,11 @@
+{
+  "id": "classic:feed-snack-too-many",
+  "screen": "classic:lcd",
+  "lengthMs": 4600,
+  "tracks": [
+    { "pet": "eat", "at": [2, 0], "toMs": 2600 },
+    { "prop": "snack.sprite", "at": [21, 8], "frames": [0, 1, 2, 3], "frameMs": 650, "toMs": 2600 },
+    { "pet": "sick", "at": [6, 0], "fromMs": 2600 },
+    { "prop": "skull.sprite", "at": [24, 1], "frames": [0, 1], "frameMs": 500, "fromMs": 2600 }
+  ]
+}

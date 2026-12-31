@@ -224,6 +224,27 @@ class WearScreensTest {
     fun `colour pet on a small round watch`() = colour("small")
 
     @Test
+    fun `too many snacks make a colour pet sick, and its flame goes out when it dies`() {
+        runBlocking {
+            edit(DebugChange.SetSpecies("pocket:child"))
+            edit(DebugChange.SetValue("poops", 0))
+            edit(DebugChange.SetValue("snackLoad", 200))
+        }
+        show()
+        model.care("classic:snack")
+        settleUntil { model.scenes.value.isNotEmpty() }
+        assertEquals("classic:feed-snack-too-many", model.scenes.value.first().play.scene.id)
+        assertEquals(true, graph.repository.snapshot.value?.pet?.sick)
+        repeat(12) { settle() }
+        shoot("watch5-colour-too-many-snacks")
+        repeat(2) { if (model.scenes.value.isNotEmpty()) settleUntil { model.scenes.value.size <= 1 - it } }
+        shoot("watch5-colour-sick")
+        runBlocking { edit(DebugChange.SetStage(Stage.DEAD)) }
+        settle()
+        shoot("watch5-colour-farewell")
+    }
+
+    @Test
     fun `a new egg asks which pet`() {
         show()
         navigator.open(Route.PickKind)

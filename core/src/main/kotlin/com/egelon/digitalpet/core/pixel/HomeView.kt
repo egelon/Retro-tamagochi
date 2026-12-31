@@ -24,7 +24,10 @@ class HomeView(private val content: Content) {
         fun prop(name: String): Sprite = art.prop(name).let { it[Math.floorMod(timeMs / SLOW_MS, it.size.toLong()).toInt()] }
         if (s.stage == Stage.DEAD) {
             val grave = prop(GRAVE)
-            frame.draw(grave, (frame.width - grave.width) / 2, frame.height - grave.height)
+            val body = if (pet.liesInState) art.pose(pet, Pet.DEAD, timeMs) else null
+            val left = (frame.width - grave.width - (body?.width ?: 0)) / 2
+            body?.let { frame.draw(it, left, frame.height - it.height) }
+            frame.draw(grave, left + (body?.width ?: 0), frame.height - grave.height)
             return HomePicture(frame, null, emptyList())
         }
         if (s.isAlive && !s.lightsOn && !s.isPaused) {
@@ -53,7 +56,7 @@ class HomeView(private val content: Content) {
     private fun poseOf(s: PetState, resting: Boolean): String = when {
         resting -> "sleep"
         s.sick -> "sick"
-        s.isAlive && (s.hunger == 0 || s.happy == 0) -> "sad"
+        s.isAlive && (s.hunger == 0 || s.happy == 0) -> Pet.SAD
         s.isAlive -> "walk"
         else -> Pet.IDLE
     }
@@ -104,7 +107,7 @@ class HomeView(private val content: Content) {
         const val POOP_COLUMN = 6
         const val BUBBLE_COLUMNS = 12
         val PROPS = listOf(POOP, SKULL, SLEEP_MARK, GRAVE)
-        val POSES = listOf(Pet.IDLE, "walk", "sleep", "sick", "sad")
+        val POSES = listOf(Pet.IDLE, "walk", "sleep", "sick", Pet.SAD)
         private const val POOPS_IN_CORNER = 6
         private const val SLEEP_X = 20
         private const val SLOW_MS = 500L

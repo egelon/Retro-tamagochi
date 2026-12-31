@@ -2,7 +2,19 @@
   "id": "classic:snack",
   "menu": { "icon": "snack", "group": "food", "order": 1 },
   "refuseIf": { "type": "flag", "name": "asleep", "is": true },
-  "scene": "classic:feed-snack",
+  "scene": [
+    {
+      "when": {
+        "type": "all",
+        "of": [
+          { "type": "var", "name": "snackLoad", "min": 181 },
+          { "type": "flag", "name": "sick", "is": false }
+        ]
+      },
+      "scene": "classic:feed-snack-too-many"
+    },
+    { "scene": "classic:feed-snack" }
+  ],
   "effects": [
     { "type": "set", "name": "lastFedSnack", "value": 1 },
     { "type": "add", "name": "happy", "by": 4, "max": 15 },
@@ -12,10 +24,20 @@
       "then": [{"type": "set", "name": "hunger", "value": 4}]
     },
     { "type": "add", "name": "weight", "by": 2 },
+    { "type": "add", "name": "snackLoad", "by": 60 },
     {
       "type": "if",
-      "cond": { "type": "flag", "name": "sick", "is": false },
-      "then": [{"type": "add", "name": "sickCounter", "by": -1, "min": 0}]
+      "cond": {
+        "type": "all",
+        "of": [
+          { "type": "var", "name": "snackLoad", "min": 241 },
+          { "type": "flag", "name": "sick", "is": false }
+        ]
+      },
+      "then": [
+        { "type": "set", "name": "sickCounter", "value": 0 },
+        { "type": "set", "name": "snackLoad", "value": 0 }
+      ]
     },
     { "type": "code", "id": "classic:clearCallIfMetersFilled" }
   ]

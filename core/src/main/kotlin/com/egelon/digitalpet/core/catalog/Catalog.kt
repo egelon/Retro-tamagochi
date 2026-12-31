@@ -2,7 +2,7 @@ package com.egelon.digitalpet.core.catalog
 
 object Catalog {
     val minuteRules: List<MinuteRule> = listOf(
-        Egg, Dead, StrokeCooldown, SleepFreeze, NapTimer, NeedTimers, CallWindows,
+        Egg, Dead, StrokeCooldown, SnackDigestion, SleepFreeze, NapTimer, NeedTimers, CallWindows,
         PoopTimer, Neglect, SickCounter, EvolutionTimer,
     )
     val schedulerChecks: List<SchedulerCheck> = listOf(

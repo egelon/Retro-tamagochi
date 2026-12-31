@@ -4,6 +4,7 @@
     "core:egg",
     "core:dead",
     "classic:strokeCooldown",
+    "classic:snackDigestion",
     "core:sleepFreeze",
     "core:napTimer",
     "core:needTimers",
@@ -48,7 +49,8 @@
   },
   "vars": {
     "gamesWon": { "default": 0, "max": 9999, "resetOn": "never" },
-    "strokeCooldown": { "default": 0, "max": 120, "resetOn": "evolve" }
+    "strokeCooldown": { "default": 0, "max": 120, "resetOn": "evolve" },
+    "snackLoad": { "default": 0, "max": 600, "resetOn": "evolve" }
   },
   "start": "classic:egg",
   "screen": "classic:lcd",
