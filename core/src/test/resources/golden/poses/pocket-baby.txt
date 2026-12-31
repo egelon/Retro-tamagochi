@@ -16,8 +16,8 @@ fb5555f55f55bbbf4560
 0fb55333333bbbf88f00
 00fb5333333bbf888f00
 00ffb333333bff55bf00
-00f8fbbbbbbf8fbbbf00
-00f88ffffff88fbff000
+00f5fbbbbbbfbfbbbf00
+00fbbffffffbbfbff000
 000fff0000fffff00000
 
 [idle 1]
@@ -39,7 +39,7 @@ fb55ff5555ffbbbf4560
 0fb55333333bbbf88f00
 00fbb333333bbf55bf00
 00fffbbbbbbfffbbbf00
-00f88ffffff88fbff000
+00fbbffffffbbfbff000
 000fff0000fffff00000
 
 [walk 0]
@@ -60,8 +60,8 @@ fb5555f55f55bbbf4560
 0fb55333333bbbf88f00
 00fb5333333bbf888f00
 00ffb333333bff55bf00
-00f8fbbbbbbf8fbbbf00
-000ffffffff88fbff000
+00fbfbbbbbbfbfbbbf00
+000ffffffffbbfbff000
 0000000000fffff00000
 
 [walk 1]
@@ -82,8 +82,8 @@ fb55555ff555bbbf66f0
 0fb55333333bbbf88f00
 00fbb333333bbf55bf00
 00ffbb3333bbff5bbf00
-00f8ffffffff8fbbf000
-00f888f000ffffff0000
+00f5ffffffffbfbbf000
+00fbbbf000ffffff0000
 000fff00000ff0000000
 
 [eat 0]
@@ -104,8 +104,8 @@ fb5555ffff55bbbf4560
 0fb5533ff33bbbf88f00
 00fb5333333bbf888f00
 00ffb333333bff55bf00
-00f8fbbbbbbf8fbbbf00
-00f88ffffff88fbff000
+00f5fbbbbbbfbfbbbf00
+00fbbffffffbbfbff000
 000fff0000fffff00000
 
 [eat 1]
@@ -127,7 +127,7 @@ fb5555555555bbbf4560
 0fb55333333bbbf88f00
 00fbb333333bbf55bf00
 00fffbbbbbbfffbbbf00
-00f88ffffff88fbff000
+00fbbffffffbbfbff000
 000fff0000fffff00000
 
 [happy 0]
@@ -148,8 +148,8 @@ fb5555ffff55bbbf4560
 0fb5533ff33bbbf88f00
 00fb5333333bbf888f00
 00ffb333333bff55bf00
-00f8fbbbbbbf8fbbbf00
-00f88ffffff88fbff000
+00f5fbbbbbbfbfbbbf00
+00fbbffffffbbfbff000
 000fff0000fffff00000
 
 [happy 1]
@@ -169,7 +169,7 @@ fb5555ffff55bbbf4560
 0fb5533ff33bbbf88f00
 00fb5333333bbf888f00
 00ffb333333bff55bf00
-00f8fbbbbbbf8fbbbf00
+00fbfbbbbbbfbfbbbf00
 000ffffffffffbbff000
 0000000000fffff00000
 00000000000000000000
@@ -192,8 +192,8 @@ f555555555bbbf666f00
 fb55333333bbbf88f000
 0fb5333333bbf888f000
 0ffb333333bff55bf000
-0f8fbbbbbbf8fbbbf000
-0f88ffffff88fbff0000
+0f5fbbbbbbfbfbbbf000
+0fbbffffffbbfbff0000
 00fff0000fffff000000
 
 [refuse 1]
@@ -214,8 +214,8 @@ fb55333333bbbf88f000
 00fb55333333bbbf88f0
 000fb5333333bbf888f0
 000ffb333333bff55bf0
-000f8fbbbbbbf8fbbbf0
-000f88ffffff88fbff00
+000f5fbbbbbbfbfbbbf0
+000fbbffffffbbfbff00
 0000fff0000fffff0000
 
 [sleep 0]
@@ -237,7 +237,7 @@ fb55ff5555ffbbbf6000
 0fb55333333bbbf54560
 00fbb333333bbf654560
 00fffbbbbbbfffb666f0
-00f88ffffff88fbfbf00
+00fbbffffffbbfbfbf00
 000fff0000fffff0f000
 
 [sleep 1]
@@ -259,7 +259,7 @@ fb55ff5555ffbbbf5600
 0fb55333333bbbf54560
 00fbb333333bbf654560
 00fffbbbbbbfffb666f0
-00f88ffffff88fbfbf00
+00fbbffffffbbfbfbf00
 000fff0000fffff0f000
 
 [sick 0]
@@ -281,7 +281,7 @@ fb5f5f5555f5fbbf6000
 0fb55333333bbbf54560
 00fbb333333bbf654560
 00fffbbbbbbfffb666f0
-00f88ffffff88fbfbf00
+00fbbffffffbbfbfbf00
 000fff0000fffff0f000
 
 [sick 1]
@@ -303,7 +303,7 @@ fb5f5f5555f5fbbf6000
 00fb55333333bbbf5456
 000fbb333333bbf65456
 000fffbbbbbbfffb666f
-000f88ffffff88fbfbf0
+000fbbffffffbbfbfbf0
 0000fff0000fffff0f00
 
 [sad 0]
@@ -325,7 +325,7 @@ fb55ff5555ffbbbf6000
 0fb55333333bbbf54560
 00fbb333333bbf654560
 00fffbbbbbbfffb666f0
-00f88ffffff88fbfbf00
+00fbbffffffbbfbfbf00
 000fff0000fffff0f000
 
 [sad 1]
@@ -347,7 +347,7 @@ fb55ff5555ffbbbf6000
 0fb55333333bbbf54560
 00fbb333333bbf654560
 00fffbbbbbbfffb666f0
-00f88ffffff88fbfbf00
+00fbbffffffbbfbfbf00
 000fff0000fffff0f000
 
 [dead 0]
