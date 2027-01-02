@@ -1,0 +1,13 @@
+{
+  "id": "classic:hatch",
+  "screen": "classic:lcd",
+  "lengthMs": 5000,
+  "tracks": [
+    { "pet": "idle", "at": [8, 0], "toMs": 2400, "as": "before" },
+    { "effect": "core:shake", "toMs": 2000 },
+    { "effect": "core:flash", "fromMs": 2000, "toMs": 2400 },
+    { "pet": "happy", "at": [8, 0], "fromMs": 2400 },
+    { "prop": "sparkle.sprite", "at": [1, 3], "frames": [0, 1], "frameMs": 300, "fromMs": 2400 },
+    { "prop": "sparkle.sprite", "at": [26, 3], "frames": [1, 0], "frameMs": 300, "fromMs": 2400 }
+  ]
+}

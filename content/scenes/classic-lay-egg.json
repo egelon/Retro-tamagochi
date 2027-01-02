@@ -1,0 +1,12 @@
+{
+  "id": "classic:lay-egg",
+  "screen": "classic:lcd",
+  "lengthMs": 4000,
+  "tracks": [
+    { "pet": "sad", "at": [2, 0], "toMs": 1800 },
+    { "effect": "core:shake", "toMs": 1800 },
+    { "pet": "happy", "at": [2, 0], "fromMs": 1800 },
+    { "prop": "egg.sprite", "at": [22, 8], "fromMs": 1800 },
+    { "prop": "sparkle.sprite", "at": [24, 1], "frames": [0, 1], "frameMs": 300, "fromMs": 2200 }
+  ]
+}

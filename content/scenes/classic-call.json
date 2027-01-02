@@ -1,0 +1,6 @@
+{
+  "id": "classic:call",
+  "screen": "classic:lcd",
+  "lengthMs": 2400,
+  "tracks": [{"pet": "sad", "at": [2, 0]}, {"prop": "call.sprite", "at": [23, 4], "frames": [0, 1], "frameMs": 300}]
+}

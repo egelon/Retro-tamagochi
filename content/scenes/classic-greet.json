@@ -1,0 +1,6 @@
+{
+  "id": "classic:greet",
+  "screen": "classic:lcd",
+  "lengthMs": 1800,
+  "tracks": [{"pet": "happy", "at": [8, 0]}]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "classic:feed-snack",
+  "screen": "classic:lcd",
+  "lengthMs": 4400,
+  "tracks": [
+    { "pet": "eat", "at": [2, 0], "toMs": 2600 },
+    { "prop": "snack.sprite", "at": [21, 8], "frames": [0, 1, 2, 3], "frameMs": 650, "toMs": 2600 },
+    { "pet": "happy", "at": [8, 0], "fromMs": 2600 },
+    { "prop": "heart.sprite", "at": [1, 8], "moveTo": [1, 0], "frames": [0, 1], "frameMs": 300, "fromMs": 2600 },
+    { "prop": "heart.sprite", "at": [25, 6], "moveTo": [25, 0], "frames": [1, 0], "frameMs": 300, "fromMs": 2600 }
+  ]
+}

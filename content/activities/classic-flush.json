@@ -1,0 +1,11 @@
+{
+  "id": "classic:flush",
+  "menu": { "icon": "flush", "group": "clean", "order": 7 },
+  "gesture": "swipe-poop",
+  "refuseIf": { "type": "flag", "name": "asleep", "is": true },
+  "scene": [
+    { "when": { "type": "stat", "name": "poops", "min": 1 }, "scene": "classic:flush" },
+    { "scene": "classic:flush-empty" }
+  ],
+  "effects": [{"type": "set", "name": "poops", "value": 0}]
+}

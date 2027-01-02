@@ -1,0 +1,11 @@
+{
+  "Hatched": { "sound": "classic:hatch", "haptic": "confirm", "scene": "classic:hatch" },
+  "Called": { "sound": "classic:call", "haptic": "attention", "scene": "classic:call" },
+  "Slept": { "scene": "classic:sleep" },
+  "Woke": {},
+  "Pooped": { "sound": "classic:call", "haptic": "attention", "scene": "classic:poop" },
+  "Evolved": { "sound": "classic:evolve", "haptic": "confirm", "scene": "classic:evolve" },
+  "LaidEgg": { "sound": "classic:hatch", "haptic": "confirm", "scene": "classic:lay-egg" },
+  "Died": { "sound": "classic:farewell", "haptic": "attention", "scene": "classic:farewell" },
+  "Refused": { "sound": "classic:refuse", "haptic": "reject", "scene": "classic:refuse" }
+}

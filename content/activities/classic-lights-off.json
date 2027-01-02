@@ -1,0 +1,7 @@
+{
+  "id": "classic:lights-off",
+  "menu": { "icon": "dark", "group": "lights", "order": 2 },
+  "refuseIf": { "type": "flag", "name": "lightsOn", "is": false },
+  "scene": "classic:lights-off",
+  "code": "classic:lights"
+}

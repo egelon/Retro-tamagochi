@@ -1,0 +1,12 @@
+{
+  "id": "pocket:color",
+  "width": 64,
+  "height": 32,
+  "colors": 16,
+  "palette": [
+    "#f8f8f8", "#b8c0d0", "#606880", "#f8e0b0", "#f8d020", "#f88820", "#e03030", "#f8a0b8",
+    "#985020", "#f8a850", "#38b058", "#c85018", "#78d0f8", "#3070e0", "#c83828", "#181828"
+  ],
+  "defaultLook": "classic:grey",
+  "basedOn": { "screen": "classic:lcd", "shades": [0, 1, 2, 15] }
+}

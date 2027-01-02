@@ -1,0 +1,10 @@
+{
+  "id": "classic:sleep",
+  "screen": "classic:lcd",
+  "lengthMs": 3000,
+  "tracks": [
+    { "pet": "idle", "at": [2, 0], "toMs": 1200 },
+    { "pet": "sleep", "at": [2, 0], "fromMs": 1200 },
+    { "prop": "z.sprite", "at": [20, 1], "frames": [0, 1], "frameMs": 500, "fromMs": 1200 }
+  ]
+}

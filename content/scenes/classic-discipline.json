@@ -1,0 +1,10 @@
+{
+  "id": "classic:discipline",
+  "screen": "classic:lcd",
+  "lengthMs": 3000,
+  "tracks": [
+    { "pet": "sad", "at": [2, 0] },
+    { "prop": "finger.sprite", "at": [23, 3], "frames": [0, 1], "frameMs": 250 },
+    { "effect": "core:shake", "toMs": 700 }
+  ]
+}

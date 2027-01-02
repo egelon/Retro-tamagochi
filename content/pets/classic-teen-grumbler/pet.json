@@ -1,0 +1,38 @@
+{
+  "id": "classic:teen-grumbler",
+  "replaces": [],
+  "stage": "TEEN",
+  "screen": "classic:lcd",
+  "params": {
+    "wakesLater": 0,
+    "sleepsEarlier": 90,
+    "hungerInterval": 75,
+    "happyInterval": 85,
+    "sicknessTime": 660,
+    "medicineDoses": 2,
+    "minWeight": 20,
+    "maxWeight": 99,
+    "evolutionTime": 1380,
+    "disciplineCountdown": 6,
+    "initialDiscipline": 8,
+    "gameThreshold": 8,
+    "gameDelayWin": 1,
+    "gameDelayLoss": 1,
+    "bitesPerMeal": 4
+  },
+  "poses": {
+    "idle": { "frames": ["idle.sprite#0", "idle.sprite#1"], "frameMs": 700 },
+    "walk": { "frames": ["walk.sprite#0", "walk.sprite#1"], "frameMs": 350 },
+    "eat": { "frames": ["eat.sprite#0", "eat.sprite#1"], "frameMs": 330 },
+    "happy": { "frames": ["happy.sprite#0", "happy.sprite#1"], "frameMs": 400 },
+    "refuse": { "frames": ["refuse.sprite#0", "refuse.sprite#1"], "frameMs": 300 },
+    "sleep": { "frames": ["sleep.sprite#0", "sleep.sprite#1"], "frameMs": 1000 },
+    "sick": { "frames": ["sick.sprite#0", "sick.sprite#1"], "frameMs": 600 },
+    "sad": { "frames": ["sad.sprite#0", "sad.sprite#1"], "frameMs": 900 }
+  },
+  "evolvesTo": [
+    { "to": "classic:adult-gremlin", "when": { "type": "stat", "name": "disciplineMistakes", "min": 3 } },
+    { "to": "classic:adult-noodle", "when": { "type": "stat", "name": "disciplineMistakes", "min": 2 } },
+    { "to": "classic:adult-dozer" }
+  ]
+}

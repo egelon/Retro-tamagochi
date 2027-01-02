@@ -1,0 +1,12 @@
+{
+  "id": "classic:evolve",
+  "screen": "classic:lcd",
+  "lengthMs": 6000,
+  "tracks": [
+    { "pet": "idle", "at": [8, 0], "toMs": 4750, "as": "before" },
+    { "effect": "core:fade", "fromMs": 750, "toMs": 4750 },
+    { "pet": "happy", "at": [8, 0], "fromMs": 4750 },
+    { "prop": "sparkle.sprite", "at": [1, 3], "frames": [0, 1], "frameMs": 300, "fromMs": 4750 },
+    { "prop": "sparkle.sprite", "at": [26, 3], "frames": [1, 0], "frameMs": 300, "fromMs": 4750 }
+  ]
+}

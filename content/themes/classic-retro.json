@@ -1,0 +1,14 @@
+{
+  "id": "classic:retro",
+  "gridSize": 64,
+  "background": "#000000",
+  "font": "classic:pixel",
+  "palette": {
+    "text": "#f6c453",
+    "dim": "#8a7038",
+    "accent": "#ffffff",
+    "panel": "#33301f",
+    "heart": "#ff6b5e",
+    "ambient": "#8c8c8c"
+  }
+}

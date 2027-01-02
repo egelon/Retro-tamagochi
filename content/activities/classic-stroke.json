@@ -1,0 +1,17 @@
+{
+  "id": "classic:stroke",
+  "menu": { "icon": "stroke", "group": "stroke", "order": 9 },
+  "gesture": "stroke",
+  "refuseIf": { "type": "flag", "name": "asleep", "is": true },
+  "scene": "classic:stroke",
+  "effects": [
+    {
+      "type": "if",
+      "cond": { "type": "var", "name": "strokeCooldown", "max": 0 },
+      "then": [
+        { "type": "add", "name": "happy", "by": 1, "max": 15 },
+        { "type": "set", "name": "strokeCooldown", "value": 60 }
+      ]
+    }
+  ]
+}

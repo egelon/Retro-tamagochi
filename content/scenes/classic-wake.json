@@ -1,0 +1,12 @@
+{
+  "id": "classic:wake",
+  "screen": "classic:lcd",
+  "lengthMs": 4000,
+  "tracks": [
+    { "pet": "sleep", "at": [2, 0], "toMs": 2000 },
+    { "prop": "z.sprite", "at": [20, 1], "frames": [0, 1], "frameMs": 500, "toMs": 1000 },
+    { "prop": "call.sprite", "at": [23, 4], "fromMs": 1000 },
+    { "effect": "core:shake", "fromMs": 1000, "toMs": 2000 },
+    { "pet": "sad", "at": [2, 0], "fromMs": 2000 }
+  ]
+}

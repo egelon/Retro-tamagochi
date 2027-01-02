@@ -1,0 +1,13 @@
+{
+  "id": "classic:flush",
+  "screen": "classic:lcd",
+  "lengthMs": 3800,
+  "tracks": [
+    { "pet": "idle", "at": [2, 0], "toMs": 1600 },
+    { "prop": "poop.sprite", "at": [26, 12], "frames": [0, 1], "frameMs": 400, "toMs": 1600 },
+    { "effect": "core:wipe", "fromMs": 300, "toMs": 1600 },
+    { "pet": "happy", "at": [8, 0], "fromMs": 1600 },
+    { "prop": "sparkle.sprite", "at": [1, 3], "frames": [0, 1], "frameMs": 300, "fromMs": 1600 },
+    { "prop": "sparkle.sprite", "at": [26, 6], "frames": [1, 0], "frameMs": 300, "fromMs": 1600 }
+  ]
+}
