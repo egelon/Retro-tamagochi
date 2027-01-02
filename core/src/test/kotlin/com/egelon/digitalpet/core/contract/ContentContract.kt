@@ -99,6 +99,27 @@ class ContentContract {
         assertTrue(errors.toString(), errors.any { it.startsWith("$file $: needs the frames of the original at 2 times their size") })
         val stray = ContentLoader(TestContent.files + ("props/pocket-colour/heart.sprite" to "3")).loadWithProblems().problems
         assertEquals(listOf("props/pocket-colour/heart.sprite"), stray.map { it.file })
+        listOf("pets/classic-child/pocket-color/sad.sprite", "icons/pocket-color/food.sprite").forEach { redraw ->
+            assertTrue(redraw, errorsAfter(redraw) { "33\n33\n\n33\n33\n" }.any { "at 2 times their size" in it })
+        }
+        val unknown = ContentLoader(TestContent.files + ("pets/classic-child/pocket-color/fly.sprite" to "3")).loadWithProblems().problems
+        assertEquals(listOf("pets/classic-child/pocket-color/fly.sprite"), unknown.map { it.file })
+    }
+
+    @Test
+    fun aModeGrowsOnlyItsOwnFamily() {
+        val content = TestContent.content
+        fun modes(pet: String) = content.rulesets.values.filter { content.grows(it, content.pet(pet)) }.map { it.id }
+        assertEquals(listOf("core:standard", "core:vivid"), modes("classic:adult-sage"))
+        assertEquals(listOf("pocket:standard"), modes("pocket:adult"))
+    }
+
+    @Test
+    fun everyClassicPetAndNeedIsRedrawnInColour() {
+        val content = TestContent.content
+        val poses = content.redrawnPoses.getValue("pocket:color")
+        content.pets.values.filter { it.def.screen == "classic:lcd" }.forEach { assertEquals(it.id, it.poses.keys, poses[it.id]?.keys) }
+        assertEquals(emptySet<String>(), content.needs.values.map { it.icon }.toSet() - content.redrawnIcons.getValue("pocket:color").keys)
     }
 
     @Test
@@ -108,7 +129,9 @@ class ContentContract {
             val channels = screen.palette.flatMap { listOf(it.substring(1, 3), it.substring(3, 5), it.substring(5, 7)) }
             assertTrue(channels.all { it.toInt(16) % 8 == 0 })
             val pets = content.pets.values.filter { it.def.screen == screen.id }.flatMap { it.poses.values }.flatMap { it.frames }
-            val redrawn = content.redrawnProps.getValue(screen.id).values.flatten() +
+            val redrawn = content.redrawnPoses.getValue(screen.id).values.flatMap { it.values }.flatMap { it.frames } +
+                content.redrawnIcons.getValue(screen.id).values +
+                content.redrawnProps.getValue(screen.id).values.flatten() +
                 content.redrawnGameSprites.getValue(screen.id).values.flatMap { it.values }.flatten()
             assertEquals((0 until screen.colors).toSet(), (pets + redrawn).flatMap { it.colors }.toSet())
         }

@@ -22,6 +22,8 @@ class LcdPainter(val screen: ScreenDef, val look: LookDef) {
         IntArray(palette.size) { previous -> lerp(palette[current], palette[previous], look.ghosting).toArgb() }
     }
 
+    fun color(number: Int): Color = palette[number]
+
     fun gap(pixel: Int): Int =
         if (look.dotGap <= 0f || pixel < SMALLEST_WITH_GAP) 0 else (look.dotGap * pixel).roundToInt().coerceAtLeast(1)
 

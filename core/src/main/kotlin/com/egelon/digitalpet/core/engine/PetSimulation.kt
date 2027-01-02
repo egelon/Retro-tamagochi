@@ -193,14 +193,14 @@ class PetSimulation(val content: Content, private val catalog: Catalog = Catalog
     }
 
     private fun debugSpecies(s: PetState, pet: Pet, ctx: RuleCtx): PetState {
-        val ruleset = content.rulesets.values.filter { content.shows(it, pet) }.sortedBy { it.id != s.rulesetId }.firstOrNull() ?: ctx.ruleset
+        val ruleset = content.rulesets.values.filter { content.grows(it, pet) }.sortedBy { it.id != s.rulesetId }.firstOrNull() ?: ctx.ruleset
         val moved = s.copy(rulesetId = ruleset.id)
         return become(moved, pet, ctxFor(moved, ctx))
     }
 
     private fun debugRuleset(s: PetState, ruleset: RulesetDef, ctx: RuleCtx): PetState {
         val moved = s.copy(rulesetId = ruleset.id)
-        if (content.shows(ruleset, content.pet(s.species))) return moved
+        if (content.grows(ruleset, content.pet(s.species))) return moved
         return become(moved, content.fallback(ruleset, s.stage), ctxFor(moved, ctx)).copy(stage = s.stage)
     }
 

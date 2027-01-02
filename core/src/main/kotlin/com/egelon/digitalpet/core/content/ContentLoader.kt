@@ -52,10 +52,14 @@ class ContentLoader(private val files: Map<String, String>) {
                 single(file, MapSerializer(String.serializer(), String.serializer()))
                     ?.let { file.substringAfterLast('/').removeSuffix(".json") to it }
             }.toMap(),
-            icons = sprites("icons").mapValues { it.value.first() }.mapKeys { it.key.removeSuffix(SPRITE) },
+            icons = icons("icons"),
             fonts = fonts(),
             themes = items("themes", ThemeDef.serializer()) { it.id },
             gameSprites = games.mapValues { (id, _) -> sprites("games/${fileName(id)}") },
+            redrawnPoses = screens.mapValues { (_, screen) ->
+                petDefs.filterValues { it.screen == screen.basedOn?.screen }.mapValues { (_, def) -> redrawnPoses(def, screen) }
+            },
+            redrawnIcons = screens.mapValues { (id, def) -> icons("icons/${fileName(id)}", def.colors) },
             redrawnProps = screens.mapValues { (id, def) -> sprites("props/${fileName(id)}", def.colors) },
             redrawnGameSprites = screens.mapValues { (screen, def) ->
                 games.mapValues { (id, _) -> sprites("games/${fileName(id)}/${fileName(screen)}", def.colors) }
@@ -93,6 +97,22 @@ class ContentLoader(private val files: Map<String, String>) {
         return Pet(def, poses + (Pet.IDLE to Pose(listOf(Sprite(1, 1, intArrayOf(Sprite.TRANSPARENT))), 1)))
     }
 
+    private fun redrawnPoses(def: PetDef, screen: ScreenDef): Map<String, Pose> {
+        val folder = "pets/${fileName(def.id)}/${fileName(screen.id)}"
+        val sheets = sprites(folder, screen.colors)
+        val used = def.poses.values.flatMap { it.frames }.map { it.substringBefore('#') }.toSet()
+        (sheets.keys - used).forEach { problem("$folder/$it", "$", "there is no original with this name") }
+        return def.poses.mapNotNull { (name, pose) ->
+            val frames = pose.frames.mapNotNull { reference ->
+                sheets[reference.substringBefore('#')]?.getOrNull(reference.substringAfter('#', "0").toIntOrNull() ?: 0)
+            }
+            if (frames.size == pose.frames.size) name to Pose(frames, pose.frameMs.coerceAtLeast(1)) else null
+        }.toMap()
+    }
+
+    private fun icons(folder: String, colors: Int = DEFAULT_COLORS): Map<String, Sprite> =
+        sprites(folder, colors).mapValues { it.value.first() }.mapKeys { it.key.removeSuffix(SPRITE) }
+
     private fun fonts(): Map<String, PixelFont> = items("fonts", FontDef.serializer()) { it.id }.mapNotNull { (id, def) ->
         val owner = "fonts/${fileName(id)}.json"
         val sheet = sprite("fonts/${def.sheet}", DEFAULT_COLORS, owner, "$.sheet") ?: return@mapNotNull null
@@ -107,8 +127,8 @@ class ContentLoader(private val files: Map<String, String>) {
         files.keys.filter { it.endsWith(SPRITE) }.forEach { file ->
             val parts = file.split('/')
             val folder = when (parts.first()) {
-                "props" -> parts.drop(1).dropLast(1)
-                "games" -> parts.drop(2).dropLast(1)
+                "props", "icons" -> parts.drop(1).dropLast(1)
+                "games", "pets" -> parts.drop(2).dropLast(1)
                 else -> emptyList()
             }
             if (folder.isNotEmpty() && folder.joinToString("/") !in known) problem(file, "$", "no screen based on another has this folder's name")

@@ -113,6 +113,13 @@ class PhoneScreensTest {
         model.play("classic:rocket") { navigator.open(Route.Play("classic:rocket")) }
         shoot("$prefix-colour-rocket")
         if (fold != null) nothingTouches(fold)
+        navigator.home()
+        runBlocking {
+            edit(DebugChange.SetRuleset("core:vivid"))
+            edit(DebugChange.SetSpecies("classic:adult-sage"))
+        }
+        shoot("$prefix-vivid-home")
+        if (fold != null) nothingTouches(fold)
     }
 
     private fun nothingTouches(fold: IntRect) {

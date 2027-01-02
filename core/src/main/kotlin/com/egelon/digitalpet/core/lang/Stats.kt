@@ -47,6 +47,7 @@ object Stats {
         StatDef("disciplineGate", meter, { it.disciplineGate }) { s, v -> s.copy(disciplineGate = v) },
         StatDef("lightsCounter", counter, { it.lightsCounter }) { s, v -> s.copy(lightsCounter = v) },
         StatDef("napTimer", counter, { it.napTimer }) { s, v -> s.copy(napTimer = v) },
+        StatDef("wokenFor", counter, { it.wokenFor }) { s, v -> s.copy(wokenFor = v) },
         StatDef("napLength", counter, { it.napLength }) { s, v -> s.copy(napLength = v) },
     )
 

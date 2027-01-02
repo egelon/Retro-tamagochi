@@ -76,12 +76,14 @@ data class PetState(
     val pausedAtEpochMs: Long? = null,
     val activePeriods: ActivePeriods = ActivePeriods(),
     val lastMorningDay: Long = 0,
+    val wokenFor: Int = 0,
 ) {
     val isAlive: Boolean get() = stage != Stage.EGG && stage != Stage.DEAD
     val isAwake: Boolean get() = isAlive && !asleep
     val isBaby: Boolean get() = stage == Stage.BABY
     val isNapping: Boolean get() = isBaby && napTimer == 0 && napLength > 0
     val napIsOver: Boolean get() = isBaby && asleep && napTimer == 0 && napLength == 0
+    val isWoken: Boolean get() = wokenFor > 0
     val isPaused: Boolean get() = pausedAtEpochMs != null
     val isMisbehaving: Boolean get() = disciplineCall != 0
 }

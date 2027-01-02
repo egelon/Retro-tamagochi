@@ -23,15 +23,17 @@ class ScreenArt(val screen: ScreenDef, private val content: Content) {
     fun prop(name: String): List<Sprite> =
         content.redrawnProps[screen.id]?.get(name) ?: content.props.getValue(name).map(::fitted)
 
+    fun icon(name: String): Sprite = content.redrawnIcons[screen.id]?.get(name) ?: fitted(content.icons.getValue(name))
+
     fun gameSprite(gameId: String, name: String): List<Sprite> =
         content.redrawnGameSprites[screen.id]?.get(gameId)?.get(name)
             ?: content.gameSprites.getValue(gameId).getValue(name).map(::fitted)
 
     fun pose(pet: Pet, name: String, timeMs: Long): Sprite {
-        val sprite = pet.pose(name).frameAt(timeMs)
+        val redrawn = content.redrawnPoses[screen.id]?.get(pet.id)?.get(pet.poseName(name))
         return when (pet.def.screen) {
-            screen.id -> sprite
-            basis?.screen -> fitted(sprite)
+            screen.id -> pet.pose(name).frameAt(timeMs)
+            basis?.screen -> redrawn?.frameAt(timeMs) ?: fitted(pet.pose(name).frameAt(timeMs))
             else -> NOTHING
         }
     }

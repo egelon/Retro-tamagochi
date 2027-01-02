@@ -15,6 +15,8 @@ object Bedtime : SchedulerCheck {
 
     override fun check(s: PetState, ctx: RuleCtx): Step? = when {
         !s.isAlive -> null
+        s.isWoken && !shouldSleep(s, ctx) -> wake(s.copy(wokenFor = 0), ctx)
+        s.isWoken -> if (s.asleep) rouse(s, ctx) else null
         !s.asleep -> if (shouldSleep(s, ctx)) fallAsleep(s, ctx) else null
         shouldSleep(s, ctx) -> lightsMistake(s, ctx) ?: lightsOut(s, ctx)
         else -> wake(s, ctx)
@@ -44,6 +46,11 @@ object Bedtime : SchedulerCheck {
 
     private fun lightsOut(s: PetState, ctx: RuleCtx): Step? =
         if (s.lightsOn && !ctx.isActive(s)) Step(s.copy(lightsOn = false)) else null
+
+    private fun rouse(s: PetState, ctx: RuleCtx): Step {
+        val awake = s.copy(asleep = false, lightsOn = true)
+        return Step(awake, listOf(ctx.event(EventName.Woke, awake)))
+    }
 
     private fun wake(s: PetState, ctx: RuleCtx): Step {
         val awake = s.copy(asleep = false, lightsOn = true)

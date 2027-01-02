@@ -11,16 +11,21 @@ import kotlin.math.sqrt
 
 private const val DARKEST = 3
 
-fun DrawScope.drawSprite(sprite: Sprite, left: Float, top: Float, pixel: Int, color: Color) {
+fun DrawScope.drawSprite(sprite: Sprite, left: Float, top: Float, pixel: Int, color: Color) =
+    drawSprite(sprite, left, top, pixel) { value ->
+        if (value > 0) color.copy(alpha = color.alpha * value.coerceAtMost(DARKEST) / DARKEST) else Color.Transparent
+    }
+
+fun DrawScope.drawSprite(sprite: Sprite, left: Float, top: Float, pixel: Int, colorOf: (Int) -> Color) {
     for (y in 0 until sprite.height) {
         var x = 0
         while (x < sprite.width) {
             val value = sprite[x, y]
             val from = x
             while (x < sprite.width && sprite[x, y] == value) x++
-            if (value > 0) {
+            if (value != Sprite.TRANSPARENT) {
                 drawRect(
-                    color = color.copy(alpha = color.alpha * value.coerceAtMost(DARKEST) / DARKEST),
+                    color = colorOf(value),
                     topLeft = Offset(left + from * pixel, top + y * pixel),
                     size = Size((x - from) * pixel.toFloat(), pixel.toFloat()),
                 )

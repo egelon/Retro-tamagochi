@@ -6,6 +6,7 @@
     "classic:strokeCooldown",
     "classic:snackDigestion",
     "core:sleepFreeze",
+    "core:wokenTimer",
     "core:napTimer",
     "core:needTimers",
     "core:callWindows",

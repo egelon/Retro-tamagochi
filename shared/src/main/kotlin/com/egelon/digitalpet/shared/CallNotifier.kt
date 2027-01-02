@@ -33,8 +33,9 @@ class CallNotifier(private val graph: AppGraph) {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     suspend fun sync(snapshot: PetSnapshot, notifiesHere: Boolean, isCalling: Boolean = false): Boolean = syncing.withLock {
-        val calls = snapshot.needs.filter { it.second.notify != null }
         val pet = snapshot.pet
+        val isActive = pet?.activePeriods?.contains(snapshot.now) == true
+        val calls = snapshot.needs.filter { isActive && it.second.notify != null }
         if (pet == null || calls.isEmpty() || !notifiesHere || !isAllowed) {
             known = null
             notifications.cancel(ID)

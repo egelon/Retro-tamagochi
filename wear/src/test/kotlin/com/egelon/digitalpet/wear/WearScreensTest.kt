@@ -250,7 +250,7 @@ class WearScreensTest {
         navigator.open(Route.PickKind)
         settle()
         shoot("watch5-pick-kind")
-        compose.onNodeWithContentDescription("Colour").performClick()
+        compose.onNodeWithContentDescription("Lizard").performClick()
         settleUntil { navigator.current is Route.PickName }
         settle()
         compose.onNodeWithContentDescription(model.ui.value!!.game.content.names.first()).performClick()
@@ -258,6 +258,50 @@ class WearScreensTest {
         settle()
         shoot("watch5-colour-egg")
     }
+
+    private fun vivid(prefix: String) {
+        runBlocking {
+            edit(DebugChange.SetRuleset("core:vivid"))
+            edit(DebugChange.SetSpecies("classic:child"))
+            edit(DebugChange.SetValue("poops", 0))
+        }
+        show()
+        assertEquals("core:vivid", graph.repository.snapshot.value?.pet?.rulesetId)
+        fun shootNeed(icon: String, vararg changes: Pair<String, Int>) {
+            runBlocking {
+                edit(DebugChange.SetSpecies("classic:adult"))
+                changes.forEach { (name, value) -> edit(DebugChange.SetValue(name, value)) }
+            }
+            while (model.scenes.value.isNotEmpty()) model.scenes.value.size.let { left -> settleUntil { model.scenes.value.size < left } }
+            settle()
+            shoot("$prefix-vivid-$icon")
+        }
+        shootNeed("food", "hunger" to 0, "happy" to 15)
+        shootNeed("flush", "hunger" to 15, "poops" to 1)
+        shootNeed("game", "happy" to 0, "poops" to 0)
+        shootNeed("discipline", "happy" to 15, "disciplineCall" to 1)
+        shootNeed("medicine", "disciplineCall" to 0, "sickCounter" to 0)
+        val morning = ActivePeriod(4 * 60, 12 * 60 + 15)
+        runBlocking { DayKind.entries.forEach { graph.repository.submit(Action.SetActivePeriod(it, morning, "hours-$it")) } }
+        settleUntil { graph.repository.snapshot.value?.pet?.asleep == true }
+        shootNeed("light")
+        model.care("classic:wake")
+        settleUntil { model.scenes.value.isNotEmpty() }
+        repeat(10) { settle() }
+        shoot("$prefix-vivid-waking")
+        settleUntil { model.scenes.value.isEmpty() }
+        assertEquals(false, graph.repository.snapshot.value?.pet?.asleep)
+        navigator.open(Route.Choice("lights"))
+        settle()
+        shoot("$prefix-vivid-lights")
+    }
+
+    @Test
+    fun `classic pet in colour`() = vivid("watch5")
+
+    @Test
+    @Config(qualifiers = "w192dp-h192dp-round-watch-xhdpi")
+    fun `classic pet in colour on a small round watch`() = vivid("small")
 
     private fun rocket(prefix: String) {
         runBlocking { edit(DebugChange.SetValue("hunger", 9)) }

@@ -7,7 +7,7 @@ object CallWindows : MinuteRule {
     override val id = "core:callWindows"
 
     override fun onMinute(s: PetState, ctx: RuleCtx): RuleResult {
-        if (s.careCall == 0 && s.disciplineCall == 0) return RuleResult.Continue(s)
+        if (s.careCall == 0 && s.disciplineCall == 0 || !ctx.isActive(s)) return RuleResult.Continue(s)
         return RuleResult.Continue(
             s.copy(
                 careCall = advance(s.careCall, ctx.globals.careCallWindow),

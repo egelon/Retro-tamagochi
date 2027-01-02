@@ -61,6 +61,14 @@ class Validator(private val content: Content, private val catalog: Catalog = Cat
             "needs a colour for each of the ${base.colors} colours of \"${base.id}\""
         }
         val folder = ContentLoader.fileName(screen.id)
+        content.redrawnPoses[screen.id].orEmpty().forEach { (pet, poses) ->
+            poses.forEach { (name, pose) ->
+                redrawn(pose.frames, content.pet(pet).poses[name]?.frames, screen, scale, "pets/${ContentLoader.fileName(pet)}/$folder/$name")
+            }
+        }
+        content.redrawnIcons[screen.id].orEmpty().forEach { (name, icon) ->
+            redrawn(listOf(icon), content.icons[name]?.let(::listOf), screen, scale, "icons/$folder/$name.sprite")
+        }
         content.redrawnProps[screen.id].orEmpty().forEach { (name, sheet) ->
             redrawn(sheet, content.props[name], screen, scale, "props/$folder/$name")
         }
@@ -202,7 +210,7 @@ class Validator(private val content: Content, private val catalog: Catalog = Cat
         (Stage.entries - Stage.DEAD).forEach { stage ->
             check(content.pets[def.fallbacks[stage]]?.def?.stage == stage, file, "$.fallbacks.$stage") { "must name a $stage pet" }
         }
-        val reached = reachable(def.start)
+        val reached = content.reachable(def.start)
         reached.map(content::pet).forEach { screens(it.def.screen, def, "pets/${ContentLoader.fileName(it.id)}/pet.json") }
         selected(def.activities, content.activities.keys, file, "$.activities").forEach { id ->
             content.activities.getValue(id).scene.mapNotNull { content.scenes[it.scene] }
@@ -211,7 +219,7 @@ class Validator(private val content: Content, private val catalog: Catalog = Cat
         selected(def.games, content.games.keys, file, "$.games").forEach { id ->
             screens(content.games.getValue(id).screen, def, "games/${ContentLoader.fileName(id)}/game.json")
         }
-        val allReached = content.rulesets.values.flatMap { reachable(it.start) }.toSet()
+        val allReached = content.rulesets.values.flatMap { content.reachable(it.start) }.toSet()
         content.pets.keys.filter { it !in allReached }.forEach {
             error("pets/${ContentLoader.fileName(it)}/pet.json", "$.id", "not reachable from any ruleset's start")
         }
@@ -226,16 +234,6 @@ class Validator(private val content: Content, private val catalog: Catalog = Cat
 
     private fun screens(actual: String, ruleset: RulesetDef, file: String) =
         check(ruleset.screen !in content.screens || content.art(ruleset.screen).shows(actual), file, "$.screen") { "${ruleset.id} is played on \"${ruleset.screen}\"" }
-
-    private fun reachable(start: String): Set<String> {
-        val seen = mutableSetOf<String>()
-        val open = ArrayDeque(listOf(start))
-        while (open.isNotEmpty()) {
-            val pet = content.pets[open.removeFirst()] ?: continue
-            if (seen.add(pet.id)) open += pet.def.evolvesTo.map { it.to }
-        }
-        return seen
-    }
 
     private fun scene(def: SceneDef) {
         val file = "scenes/${ContentLoader.fileName(def.id)}.json"

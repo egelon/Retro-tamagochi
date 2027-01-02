@@ -27,6 +27,8 @@
 > - 2026-12-31: a second mode, **Colour** (`pocket:standard`, §4.4): a 64×32 screen with 16 colours and its own line of original creatures. A screen can be **based on** another one and show its art enlarged (`basedOn`, §4.7), so the colour mode does not copy every scene, prop and game. The player picks the kind of pet with each new egg (§7.4).
 > - 2026-12-31: a **snack** also takes the edge off an empty stomach, and its scene ends with a happy pet and hearts (§4.2).
 > - 2026-12-31: **too many snacks make the pet sick** (§4.2). The colour mode's creatures are redrawn as one line of fire lizards (§4.4).
+> - 2027-01-02: **a sleeping pet can be woken**, at night too, for all of its hunger and happiness (§7.7). Until now it couldn't.
+> - 2027-01-02: a third mode, **Colour** (`core:vivid`, §4.4): the classic pets on the colour screen. The fire lizards' mode is now shown as **Lizard**; its id stays. Pets and need icons can be redrawn for a screen like props and games (§4.7).
 >
 > **Spec 10 is a starting point, not a contract.** This is a retro-*inspired* game, and we take creative freedom with the original. Spec 10's mechanics and numbers seed the first version of the rules, because they are a well-understood, playtested design. After that they are ours to change, and nothing in this architecture checks that we still match the 1990s toy.
 
@@ -130,18 +132,20 @@ flowchart TB
 ```
 content/
   rulesets/
-    pocket-standard.json     the colour mode: the same mechanics with its own pets and screen (§4.4)
+    pocket-standard.json     the lizard mode: the same mechanics with its own pets and the colour screen (§4.4)
+    core-vivid.json          the classic pets on the colour screen (§4.4)
     core-standard.json       the classic mode: rule order + global numbers +
                              declared variables + screen (first version seeded from spec 10 §3, §4.1)
   pets/
     classic-child/
       pet.json               numbers, evolutions, poses (first pets seeded from spec 10 §4.3, §5.2)
       idle.sprite  eat.sprite  sleep.sprite  …
-    pocket-child/ …          the colour mode's creatures
+      pocket-color/          the same poses redrawn for the screen of that name (§4.7)
+    pocket-child/ …          the lizard mode's creatures
     forest-mossling/ …
   activities/
     classic-meal.json  classic-snack.json  classic-medicine.json  classic-flush.json
-    classic-lights-on.json  classic-lights-off.json  classic-discipline.json
+    classic-lights-on.json  classic-lights-off.json  classic-wake.json  classic-discipline.json
   games/
     classic-left-right/  game.json  *.sprite
       pocket-color/          the same sprites redrawn for the screen of that name (§4.7)
@@ -156,6 +160,7 @@ content/
   sounds/                    classic-call.json  classic-evolve.json  …   retro beeps as notes (§4.9)
   strings/                   en.json  …   all text shown to the player, keyed by id (§4.8)
   icons/                     UI icons as .sprite files
+    pocket-color/            need icons redrawn for the screen of that name (§4.7)
   fonts/                     pixel font glyph sheet
   themes/classic-retro.json  UI palette, pixel grid size, background
 
@@ -358,7 +363,7 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
 // content/rulesets/core-standard.json — first version seeded from spec 10 §3.2, §3.3 and §4.1; ours to change
 {
   "id": "core:standard",
-  "minuteRules":     ["core:egg", "core:dead", "core:sleepFreeze", "core:napTimer",
+  "minuteRules":     ["core:egg", "core:dead", "core:sleepFreeze", "core:wokenTimer", "core:napTimer",
                       "core:needTimers", "core:callWindows", "core:poopTimer", "core:neglect",
                       "core:sickCounter", "core:evolutionTimer"],
   "schedulerChecks": ["core:bedtime", "core:death", "core:evolution", "core:poop", "core:sickness",
@@ -378,7 +383,7 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
 // mechanic would be added, leaving standard alone. A full copy of core-standard.json with three edits (marked ◀)
 {
   "id": "forest:modern",
-  "minuteRules":     ["core:egg", "core:dead", "core:sleepFreeze", "core:napTimer",
+  "minuteRules":     ["core:egg", "core:dead", "core:sleepFreeze", "core:wokenTimer", "core:napTimer",
                       "core:needTimers", "core:callWindows", "core:poopTimer",
                       "forest:loneliness",                                                   // ◀ new rule
                       "core:neglect", "core:sickCounter", "core:evolutionTimer"],
@@ -395,9 +400,10 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
 }
 ```
 
-- **Two modes (2026-12-31; one until then):**
+- **Three modes (one until 2026-12-31, two until 2027-01-02):**
   - `core:standard`, **Classic**. Its numbers start from spec 10 and are tuned freely from there (balance report, §11).
-  - `pocket:standard`, **Colour**: a full copy with the same mechanics and numbers, its own pets (the `pocket` pack) and the screen `pocket:color` (§4.7). Its pets are one line of original fire lizards in the style of pocket-monster games: a small round orange lizard, then a leaner red one with a swept-back horn, then a large orange dragon with a snout and two horns, and no wings. All have a burning tail with dark bands, and its flame shrinks when they are sad or sick: Ember egg → Cindling → Smoldrel → Scaldrake → Pyrador, or the ash-grey Ashmaw, the same dragon in other colours, after three care or discipline mistakes as a teen.
+  - `core:vivid`, **Colour**: a full copy of `core:standard` whose screen is `pocket:color`. The same pets, evolutions and numbers, with every classic pose redrawn in colour at twice the resolution (§4.7).
+  - `pocket:standard`, **Lizard** (called Colour until 2027-01-02): a full copy with the same mechanics and numbers, its own pets (the `pocket` pack) and the screen `pocket:color` (§4.7). Its pets are one line of original fire lizards in the style of pocket-monster games: a small round orange lizard, then a leaner red one with a swept-back horn, then a large orange dragon with a snout and two horns, and no wings. All have a burning tail with dark bands, and its flame shrinks when they are sad or sick: Ember egg → Cindling → Smoldrel → Scaldrake → Pyrador, or the ash-grey Ashmaw, the same dragon in other colours, after three care or discipline mistakes as a teen.
 - Every ruleset has a name in `strings/`, shown when the player picks a kind of pet (§7.4). Other modes, like the example above, are more ruleset files.
 - Each pet save records its `rulesetId`, so changing one mode never changes pets that live in another.
 - **Every ruleset file is complete and self-contained**, like pet files: no inheritance between rulesets. The whole rule order, every number and every variable of a mode can be read in one file. An easy mode or a seasonal event is a full copy with its differences edited in: still data, not a code fork. The validator rejects missing keys, and a test prints the differences between any ruleset and `core:standard`, so reviewers can still see what a mode changes.
@@ -406,6 +412,7 @@ Rewards are effects, so changing what a game gives costs no code, and a new game
 **What ships.** The first version (2026-12-23) had the `classic` pack only; `pocket` was added on 2026-12-31. The `forest` pack, `Loneliness` and `FullMoon` in this document are examples of additions and are not built.
 - The remaining numbers of the rule blocks (first timers, nap length, neglect and sickness limits, old age, discipline step) are `globals` too, so none is hard-coded.
 - `classic:strokeCooldown` is a rule block with a variable of the same name. It limits how often stroking cheers the pet up.
+- `core:wokenTimer` counts down `wokenFor`, the minutes a woken pet still stays up (§7.7). It is a field of `PetState` and a stat that content can set.
 - `classic:snackDigestion` works the same way with `snackLoad` (§4.2).
 - `misbehaving` is a need of its own in `needs.json`, answered by scolding.
 - A sleeping pet refuses snacks as well as meals, and leaving the lights on counts as a mistake only if they are on.
@@ -537,10 +544,10 @@ Notification texts in `needs.json` are keys into `content/strings/` (§4.8). A t
 ```
 
   - Whatever is drawn for the base screen also works on this one, enlarged by the scale (here 2) and recoloured through `shades`.
-  - **Redraws replace the enlarged art, one sprite at a time.** A file of the same name in a folder named after the screen (`props/pocket-color/meal.sprite`, `games/classic-rocket/pocket-color/rocket.sprite`) is used instead. It must have the same number of frames as the original, at exactly the scaled size. Whatever is not redrawn is shown enlarged.
+  - **Redraws replace the enlarged art, one sprite at a time.** A file of the same name in a folder named after the screen (`props/pocket-color/meal.sprite`, `games/classic-rocket/pocket-color/rocket.sprite`, `pets/classic-child/pocket-color/idle.sprite`, `icons/pocket-color/food.sprite`) is used instead. It must have the same number of frames as the original, at exactly the scaled size. Whatever is not redrawn is shown enlarged.
   - A base has 4 colours and is not based on another screen itself.
-  - `ScreenArt` in `:core`'s `pixel/` answers every question about this: scale, shades, which pose, prop or game sprite to draw.
-  - The need bubble, the gestures and the pet's walk count in pixels of the base screen, so they feel the same on both.
+  - `ScreenArt` in `:core`'s `pixel/` answers every question about this: scale, shades, which pose, prop, icon or game sprite to draw.
+  - The need bubble, the gestures and the pet's walk count in pixels of the base screen, so they feel the same on both. The bubble itself and the icon in it are drawn with the screen's own pixels and palette, so on the colour screen they are finer and in colour. Icons elsewhere (strip, lists) belong to the UI kit and keep the theme's colours.
 - **Later colour screens** are a screen file plus content drawn for it. 16 colours keep one character per pixel, and 256 colours use two. Beyond 256 colours (direct colour, as on later handhelds) a text format stops being practical; that sprite format, most likely PNG, is decided when we get there. Sprites with their own small palettes (several palettes on one screen) are also left until then.
 - **Names are our own.** Looks are named for what they look like (`pea-green`), not after consoles or other products.
 - The UI kit's icons and font use the same sprite format, coloured by the theme's palette.
@@ -709,7 +716,7 @@ Kotlin is needed only for **rules, scheduler checks, games, unusual activities, 
 ```kotlin
 // core/catalog/Catalog.kt — the only file you edit to make code visible to content
 object Catalog {
-    val minuteRules = listOf(Egg, Dead, SleepFreeze, NapTimer, NeedTimers, CallWindows,
+    val minuteRules = listOf(Egg, Dead, SleepFreeze, WokenTimer, NapTimer, NeedTimers, CallWindows,
                              PoopTimer, Neglect, SickCounter, EvolutionTimer, Loneliness)
     val schedulerChecks = listOf(Bedtime, Death, Evolution, Poop, Sickness, Hunger, Happy,
                                  Discipline, CallTimeouts)
@@ -888,7 +895,7 @@ enum class Ending { DIED, RELEASED }
 
 - **The record is updated from events.** A pure function in `:core`, `PlayerRecord.after(step)`, reads the `Hatched`, `Evolved` and `Died` events of each `Step`, and `PetRepository` saves the result in the same write as the pet. The record is tested on the JVM like the simulation.
 - **The family tree comes from eggs.** An old pet can lay an egg before it dies (spec 10 §3.5). Then **New egg** hatches that egg as its child: same family, `parentLifeId` set, generation + 1. Otherwise **New egg** starts a new family. The `NewEgg` action's UUID becomes the new `lifeId`, so no extra randomness is needed.
-- **The player picks the kind of pet with each new egg** (2026-12-31): first the kind (Classic or Colour, one button per ruleset), then the name. A family can therefore change kind between generations. A pet keeps its kind for life. Only the dev panel can move a living pet: a species from another mode brings its ruleset along, and a new ruleset turns the pet into that mode's fallback for its stage.
+- **The player picks the kind of pet with each new egg** (2026-12-31): first the kind (Classic, Colour or Lizard, one button per ruleset), then the name. A family can therefore change kind between generations. A pet keeps its kind for life. Only the dev panel can move a living pet: a species from another mode brings its ruleset along, and a new ruleset turns the pet into that mode's fallback for its stage.
 - **New egg while the pet is alive is allowed** (decision 2026-12-23), behind a confirm dialog that says the current pet will be released. Its life ends with `ending = RELEASED`, the same as the pet left behind on first pairing (§12). A released pet is not a death, but its age still counts toward `bestAgeDays`.
 - **Showing it** (a family tree screen, a list of past pets) is UI work for later. Everything it needs is already in the record.
 - The record is part of the save, so §9 applies: it has a schema version, new fields get defaults, and golden save fixtures include it.
@@ -951,7 +958,17 @@ A pet can therefore be awake for less than the period, never for more. The two t
 - **Everything stands still:** needs, timers, poop, sickness, growth and death only move while the pet is awake.
 - **Eggs and babies sleep too.** Outside the period an egg's timer stops, so an egg started late hatches the next day, and a baby sleeps from the end of the period to its start; its nap timers wait. Neither asks for the lights.
 - **A late catch-up is silent too.** If the device was off or the alarm came late, an evening call may only be processed at night. `ReactionPlayer` then plays no sound or haptic, and the notification doesn't alert.
-- **The pet can't be woken.** Opening the app at night shows it asleep, and it refuses care as any sleeping pet does.
+- **The pet sleeps on when the app is opened,** and refuses care as any sleeping pet does, unless the player wakes it.
+
+**Waking the pet (2027-01-02)**
+
+Until now the pet couldn't be woken. The player may want to see it at an hour when it sleeps, so **Lights → Wake up** (`classic:wake`) wakes it, in the night, in the evening before the end of the period, in the morning of a late riser, and from a baby's nap. It is refused when the pet is awake.
+
+- **It costs all of its hunger and happiness:** both meters drop to 0.
+- **The pet then stays up for 60 minutes** (`wokenFor`, set by the activity and respected by `core:bedtime`) with the lights on, and can be fed, played with and cared for as by day. Then it goes back to sleep; outside the period the light goes out with it. Turning the light off sends it to bed sooner. Waking it again costs the same again.
+- **If the morning or the end of the nap comes first, it simply stays up,** and the things that happen once a day happen then.
+- **The night stays silent.** A woken pet shows what it needs in the bubble, but outside the period nothing but the answer to the player's own taps sounds or buzzes, and no notification is posted.
+- **Nobody is punished for a call they couldn't hear.** Outside the period the answering times stand still, so a pet woken at night books no care mistake. Its timers, poop, sickness and growth do move while it is up. What it still needs in the morning it asks for then.
 
 **The morning**
 
@@ -968,7 +985,7 @@ A pet can therefore be awake for less than the period, never for more. The two t
 |---|---|
 | `content/pets/*/pet.json` | `wakesLater` and `sleepsEarlier` (§4.1) |
 | `content/rulesets/*.json` | `lightsWindow` (§4.4) |
-| `:core` | `ActivePeriods`, `SetActivePeriod` and `Woke` in `model/`; the blocks `core:egg`, `core:sleepFreeze` and `core:bedtime`. No blocks or conditions of its own |
+| `:core` | `ActivePeriods`, `SetActivePeriod` and `Woke` in `model/`; the blocks `core:egg`, `core:sleepFreeze`, `core:wokenTimer`, `core:callWindows` and `core:bedtime`. No blocks or conditions of its own |
 | `:shared` | The Settings row, its list and its two steps (`PixelStepper` in the retro UI kit); the silence at night and the notification's timeout (§8.4) |
 | Saves (§9) | Schema version 2. The migration gives old saves the default hours and works out the living pet's two distances from its saved hours. A packet from a device with the older app is migrated the same way before it is read (§12), so the player is asked to update instead of the sync failing |
 
@@ -1220,7 +1237,7 @@ These **contract tests** in `:core` iterate over everything loaded, so a new pet
 - **Needs and UI content:** every need's quick actions and `open` screen exist; every icon fits its slot on the pixel grid; every pet, activity, game, need and ruleset has English text (§4.8); every sound parses and every sound a reaction names exists (§4.9); every character of every string exists in the pixel font; every name in `names.json` is three letters A–Z with no duplicates (§4.8); `chance` appears only where the simulation evaluates it (§5).
 - **Evolution graph:** every pet is reachable from its ruleset's `start`, and every non-final pet has a fallback row (no dead ends). Unreachable rows, hidden behind an unconditional row, are flagged.
 - **Screens, sprites and scenes:** everything a ruleset reaches is drawn for the ruleset's screen, and every sprite uses only palette numbers that screen has (§4.7); a screen based on another is a whole number of times its size, and every redraw has the frames of its original at that scale (§4.7); sizes fit the screen and frame dimensions are consistent per pose; every scene track names one existing pose, prop or effect and stays inside the scene's length; a pose a scene needs but a pet lacks is a warning (it falls back to `idle`).
-- **Golden LCD frames:** every pet × pose, every pet × scene (a few sampled times each), the home view in each state, and every game's first frames, on every ruleset's screen, are rendered to text snapshots. A diff appears in review when art or rendering changes.
+- **Golden LCD frames:** every pet × pose, every pet × scene (a few sampled times each), every redrawn pose, the home view in each state, and every game's first frames, on every ruleset's screen, are rendered to text snapshots. A diff appears in review when art or rendering changes.
 - **Games:** every game declares `tap` among its inputs; random-input fuzzing (taps anywhere on the canvas, plus rotary if declared) with fixed seeds must always finish and return a `GameResult`. Rewards are applied to a sample pet and validated.
 - **Gestures and the player record:** every activity with a `gesture` also has a menu entry (§8.1); for each home layout and watch size, the pet and the poop are drawn outside the system edge zones (§8.1; a Compose test in `:shared`); replaying a series of lives gives the expected player record (§7.4).
 - **Rulesets:** every ruleset is complete (all keys present, every rule and check id in the catalog), and a readable diff against `core:standard` is printed for review; for every ruleset, catch-up stays deterministic and split-invariant (catching up in two parts gives the same state as in one, as in spec 10's V15); merging two devices' logs gives the same pet and record whichever device merges, in whatever order and however many steps (§12).
@@ -1297,7 +1314,7 @@ This revision adds two things that make networked features easier:
 | Add a screen effect | `ScreenEffect` + `Catalog` line | Yes, one class | Usable in every scene |
 | Change the look | `themes/<id>.json` | No | Previews |
 | Change the pet's screen (resolution, colours) | `content/screens/<id>.json`, named by a ruleset | No | Screen checks over all content, previews, golden frames |
-| Add a finer or more colourful screen without redrawing everything | `basedOn` in `content/screens/<id>.json`; redraws in `props/<screen>/` and `games/<id>/<screen>/` | No | Enlarged art for the rest, redraw checks, golden frames |
+| Add a finer or more colourful screen without redrawing everything | `basedOn` in `content/screens/<id>.json`; redraws in `props/<screen>/`, `icons/<screen>/`, `pets/<id>/<screen>/` and `games/<id>/<screen>/` | No | Enlarged art for the rest, redraw checks, golden frames |
 | Add a screen look (a tint such as green, dot gap, ghosting, scanlines) | `content/looks/<id>.json` | No | Previews; selectable in Settings |
 | Add or translate text | `content/strings/<language>.json` | No | English coverage and font glyph checks |
 | Rename or retire a pet | `replaces` on the successor | No | Save-fixture protection |

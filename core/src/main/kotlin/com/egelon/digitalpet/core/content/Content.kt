@@ -15,7 +15,13 @@ class Pet(val def: PetDef, val poses: Map<String, Pose>) {
 
     val liesInState: Boolean get() = DEAD in poses
 
-    fun pose(name: String): Pose = poses[name] ?: poses[SAD].takeIf { name == DEAD } ?: poses.getValue(IDLE)
+    fun pose(name: String): Pose = poses.getValue(poseName(name))
+
+    fun poseName(name: String): String = when {
+        name in poses -> name
+        name == DEAD && SAD in poses -> SAD
+        else -> IDLE
+    }
 
     companion object {
         const val IDLE = "idle"
@@ -63,6 +69,8 @@ class Content(
     val fonts: Map<String, PixelFont>,
     val themes: Map<String, ThemeDef>,
     val gameSprites: Map<String, Map<String, List<Sprite>>>,
+    val redrawnPoses: Map<String, Map<String, Map<String, Pose>>>,
+    val redrawnIcons: Map<String, Map<String, Sprite>>,
     val redrawnProps: Map<String, Map<String, List<Sprite>>>,
     val redrawnGameSprites: Map<String, Map<String, Map<String, List<Sprite>>>>,
     val hash: String,
@@ -76,9 +84,21 @@ class Content(
 
     fun ruleset(id: String): RulesetDef = rulesets.getValue(id)
 
+    private val families by lazy { rulesets.mapValues { (_, def) -> reachable(def.start) } }
+
     fun art(screenId: String): ScreenArt = arts.getValue(screenId)
 
-    fun shows(ruleset: RulesetDef, pet: Pet): Boolean = art(ruleset.screen).shows(pet.def.screen)
+    fun grows(ruleset: RulesetDef, pet: Pet): Boolean = pet.id in families.getValue(ruleset.id)
+
+    fun reachable(start: String): Set<String> {
+        val seen = mutableSetOf<String>()
+        val open = ArrayDeque(listOf(start))
+        while (open.isNotEmpty()) {
+            val pet = pets[open.removeFirst()] ?: continue
+            if (seen.add(pet.id)) open += pet.def.evolvesTo.map { it.to }
+        }
+        return seen
+    }
 
     fun pet(id: String): Pet = pets.getValue(id)
 

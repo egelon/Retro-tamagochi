@@ -24,7 +24,7 @@ class GoldenFrames {
 
     private fun state(species: String): PetState {
         val pet = content.pet(species)
-        val ruleset = content.rulesets.values.first { content.shows(it, pet) }.id
+        val ruleset = content.rulesets.values.first { content.grows(it, pet) }.id
         return sample.copy(rulesetId = ruleset, species = species, stage = pet.def.stage, params = pet.def.params, hunger = 15, happy = 15)
     }
 
@@ -39,6 +39,21 @@ class GoldenFrames {
                 }
             },
         )
+    }
+
+    @Test
+    fun redrawnPoses() = content.redrawnPoses.forEach { (screen, pets) ->
+        val colors = content.screens.getValue(screen).colors
+        pets.filterValues { it.isNotEmpty() }.forEach { (id, poses) ->
+            golden(
+                "poses/${screen.replace(':', '-')}/${id.replace(':', '-')}",
+                poses.flatMap { (name, pose) ->
+                    pose.frames.mapIndexed { index, sprite ->
+                        "$name $index" to PixelFrame(sprite.width, sprite.height).apply { draw(sprite, 0, 0) }.toText(colors)
+                    }
+                },
+            )
+        }
     }
 
     @Test

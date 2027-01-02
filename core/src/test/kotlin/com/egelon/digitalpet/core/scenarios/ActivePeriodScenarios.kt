@@ -158,4 +158,67 @@ class ActivePeriodScenarios {
         wait(13.hours)
         assertEquals(listOf(EventName.Woke), events.map { it.name })
     }
+
+    @Test
+    fun wokenAtNight() = scenario("a pet woken at night stays up for an hour and pays with both meters") {
+        start(species = "classic:adult", at = "21:59") { full().copy(hunger = 12, happy = 12, lightsOn = false) }
+        assertNotNull(act("classic:wake").refusal)
+        expect("waking a pet that is up costs nothing") { it.hunger == 12 && it.happy == 12 }
+        wait(4.hours)
+        expect { it.asleep }
+        val age = pet.age
+        assertEquals(null, act("classic:wake").refusal)
+        expect("awake, hungry and bored") { !it.asleep && it.lightsOn && it.hunger == 0 && it.happy == 0 }
+        assertEquals(null, act("classic:meal").refusal)
+        wait(59.minutes)
+        expect("still up") { !it.asleep }
+        wait(1.minutes)
+        expect("back in bed in the dark") { it.asleep && !it.lightsOn && it.age == age }
+    }
+
+    @Test
+    fun wokenIsSafe() = scenario("a pet woken at night books no care mistake and calls in the morning") {
+        start(species = "classic:adult", at = "21:59") { full().copy(lightsOn = false) }
+        wait(4.hours)
+        act("classic:wake")
+        wait(6.hours)
+        expect { it.asleep && it.careMistakes == 0 }
+        events.clear()
+        wait(1.hours + 1.minutes)
+        expect { !it.asleep && it.careMistakes == 0 && it.age == 1 }
+        assertEquals("morning", reasons().first())
+    }
+
+    @Test
+    fun backToBed() = scenario("turning the light off sends a woken pet back to sleep") {
+        start(species = "classic:adult", at = "21:59") { full().copy(lightsOn = false) }
+        wait(2.hours)
+        act("classic:wake")
+        act("classic:lights-off")
+        expect { it.asleep && !it.lightsOn && !it.isWoken }
+    }
+
+    @Test
+    fun wokenUntilMorning() = scenario("a pet woken just before morning stays up and is a day older") {
+        start(species = "classic:adult", at = "21:59") { full().copy(lightsOn = false) }
+        wait(10.hours + 31.minutes)
+        act("classic:wake")
+        wait(2.hours)
+        expect { !it.asleep && !it.isWoken && it.age == 1 }
+    }
+
+    @Test
+    fun wokenFromANap() = scenario("a baby woken from its nap finishes it later") {
+        start(at = "12:00")
+        waitUntilAsleep()
+        act("classic:wake")
+        expect { !it.asleep && it.hunger == 0 && it.happy == 0 }
+        wait(30.minutes)
+        expect { !it.asleep }
+    }
+
+    private fun Scenario.waitUntilAsleep() {
+        repeat(120) { if (!pet.asleep) wait(1.minutes) }
+        expect("asleep") { it.asleep }
+    }
 }

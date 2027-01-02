@@ -1,0 +1,11 @@
+{
+  "id": "classic:wake",
+  "menu": { "icon": "wake", "group": "lights", "order": 3 },
+  "refuseIf": { "type": "flag", "name": "asleep", "is": false },
+  "scene": "classic:wake",
+  "effects": [
+    { "type": "set", "name": "hunger", "value": 0 },
+    { "type": "set", "name": "happy", "value": 0 },
+    { "type": "set", "name": "wokenFor", "value": 60 }
+  ]
+}

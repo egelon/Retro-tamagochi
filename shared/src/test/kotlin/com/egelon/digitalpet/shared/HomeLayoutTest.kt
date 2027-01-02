@@ -80,7 +80,7 @@ class HomeLayoutTest {
     private fun livingRects(art: ScreenArt): Set<PixelRect> {
         val ruleset = content.rulesets.values.first { it.screen == art.screen.id }
         val start = TestGame.game.simulation.start(Action.NewEgg("PIP", "a"), TestClock(0).now(), ruleset.id).state
-        return content.pets.values.filter { it.def.stage != Stage.EGG && content.shows(ruleset, it) }.flatMap { pet ->
+        return content.pets.values.filter { it.def.stage != Stage.EGG && art.shows(it.def.screen) }.flatMap { pet ->
             listOf(0, 3, 8).flatMap { poops ->
                 val state: PetState = start.copy(species = pet.id, stage = pet.def.stage, poops = poops)
                 (0L..60_000L step 500).flatMap { time ->
