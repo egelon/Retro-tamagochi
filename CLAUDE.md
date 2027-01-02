@@ -44,7 +44,7 @@ Retro-tamagochi is the repository of **Digital Pet** (`com.egelon.digitalpet`), 
 | `wear/` (`:wear`) | Thin Wear OS app: screens and navigation (with the Wear Compose containers), tile, complication, ambient handling |
 | `mobile/` (`:mobile`) | Thin phone app: screens, optional widget. Runs the pet too, on its own or merged with a watch (architecture §12). Built together with `PetSync` (architecture §14); same `applicationId` and signing key as `:wear` |
 
-Steps 1–6 and 8 of the build order (§14) are implemented; step 7 (peer features) is not. Two content packs exist: `classic` and `pocket` (fire lizards on a colour screen based on the classic one, architecture §4.7). Three modes use them: `core:standard` (Classic), `core:vivid` (Colour, the classic pets redrawn for the colour screen) and `pocket:standard` (Lizard).
+Steps 1–6 and 8 of the build order (§14) are implemented; step 7 (peer features) is not. Two content packs exist: `classic` and `pocket` (fire lizards on a colour screen based on the classic one, architecture §4.7). Three modes use them: `core:standard` (Classic), and in the Colour category `core:vivid` (the classic pets redrawn for the colour screen) and `pocket:standard` (Lizard).
 
 ### Commands
 

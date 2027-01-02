@@ -174,7 +174,7 @@ private fun Modifier.centeredAt(middle: Float, top: Float): Modifier = layout { 
 }
 
 @Composable
-private fun Modifier.turnsBySteps(enabled: Boolean, onTurn: (Int) -> Unit): Modifier {
+internal fun Modifier.turnsBySteps(enabled: Boolean, onTurn: (Int) -> Unit): Modifier {
     var turned by remember { mutableFloatStateOf(0f) }
     if (!enabled) return this
     return onRotaryScrollEvent { event ->

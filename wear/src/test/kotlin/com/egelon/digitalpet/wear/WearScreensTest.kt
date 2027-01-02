@@ -13,7 +13,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performRotaryScrollInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import com.egelon.digitalpet.core.content.GameCue
 import com.egelon.digitalpet.core.model.Action
@@ -41,6 +43,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+
+private const val FRAME_MS = 50L
+private const val PREVIEW_MS = 3_000L
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -250,13 +255,80 @@ class WearScreensTest {
         navigator.open(Route.PickKind)
         settle()
         shoot("watch5-pick-kind")
-        compose.onNodeWithContentDescription("Lizard").performClick()
+        compose.onNodeWithContentDescription("Colour").performClick()
+        settleUntil { navigator.current == Route.PickPet("pocket:color") }
+        shootPreviews("watch5-pick-classic")
+        compose.onNodeWithContentDescription("Next").performClick()
+        settle()
+        shootPreviews("watch5-pick-lizard")
+        compose.onNodeWithContentDescription("Ok").performClick()
         settleUntil { navigator.current is Route.PickName }
         settle()
         compose.onNodeWithContentDescription(model.ui.value!!.game.content.names.first()).performClick()
         settleUntil { graph.repository.snapshot.value?.pet?.species == "pocket:egg" }
         settle()
         shoot("watch5-colour-egg")
+    }
+
+    private fun shootPreviews(prefix: String) {
+        val start = compose.mainClock.currentTime
+        listOf("child", "adult", "sad").forEachIndexed { index, name ->
+            drawUntil(start + index * PREVIEW_MS + PREVIEW_MS / 3)
+            shoot("$prefix-$name")
+        }
+    }
+
+    private fun drawUntil(time: Long) {
+        while (compose.mainClock.currentTime < time) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Snapshot.sendApplyNotifications()
+            compose.mainClock.advanceTimeBy(FRAME_MS)
+            compose.onRoot().captureToImage()
+        }
+    }
+
+    @Test
+    fun `the bezel turns the list of pets`() {
+        show()
+        navigator.open(Route.PickPet("pocket:color"))
+        settle()
+        compose.onNodeWithContentDescription("Classic").assertExists()
+        compose.onRoot().performRotaryScrollInput { rotateToScrollVertically(60f) }
+        settle()
+        compose.onNodeWithContentDescription("Lizard").assertExists()
+        compose.onRoot().performRotaryScrollInput { rotateToScrollVertically(-60f) }
+        settle()
+        compose.onNodeWithContentDescription("Classic").assertExists()
+        compose.onRoot().performTouchInput { swipeUp() }
+        settle()
+        compose.onNodeWithContentDescription("Lizard").assertExists()
+    }
+
+    @Test
+    fun `a kind with one pet asks for the name at once`() {
+        show()
+        navigator.open(Route.PickKind)
+        settle()
+        compose.onNodeWithContentDescription("Classic").performClick()
+        settleUntil { navigator.current == Route.PickName("core:standard") }
+    }
+
+    @Test
+    @Config(qualifiers = "w192dp-h192dp-round-watch-xhdpi")
+    fun `pet preview on a small round watch`() {
+        show()
+        navigator.open(Route.PickPet("pocket:color"))
+        settle()
+        shootPreviews("small-pick-classic")
+    }
+
+    @Test
+    fun `pet preview with large pixels`() {
+        runBlocking { graph.updatePreferences { it.copy(largePixels = true) } }
+        show()
+        navigator.open(Route.PickPet("pocket:color"))
+        settle()
+        shootPreviews("large-pick-classic")
     }
 
     private fun vivid(prefix: String) {

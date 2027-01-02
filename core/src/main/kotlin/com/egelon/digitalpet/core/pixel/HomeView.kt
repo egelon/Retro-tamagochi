@@ -2,6 +2,7 @@ package com.egelon.digitalpet.core.pixel
 
 import com.egelon.digitalpet.core.content.Content
 import com.egelon.digitalpet.core.content.Pet
+import com.egelon.digitalpet.core.content.RulesetDef
 import com.egelon.digitalpet.core.model.PetState
 import com.egelon.digitalpet.core.model.Stage
 
@@ -10,6 +11,12 @@ data class PixelRect(val left: Int, val top: Int, val width: Int, val height: In
     val bottom: Int get() = top + height
 
     fun contains(x: Float, y: Float): Boolean = x >= left && x < right && y >= top && y < bottom
+}
+
+enum class PreviewShot(val stage: Stage, val pose: String, val withPoop: Boolean) {
+    CHILD(Stage.CHILD, Pet.IDLE, false),
+    HAPPY_ADULT(Stage.ADULT, "happy", false),
+    SAD_CHILD(Stage.CHILD, Pet.SAD, true),
 }
 
 class HomePicture(val frame: PixelFrame, val pet: PixelRect?, val poops: List<PixelRect>)
@@ -45,6 +52,16 @@ class HomeView(private val content: Content) {
         if (resting) frame.draw(prop(SLEEP_MARK), petRect.right + unit, unit)
         if (s.sick && !withBubble && !resting) frame.draw(prop(SKULL), petRect.right + unit, unit)
         return HomePicture(frame, petRect, poops)
+    }
+
+    fun preview(ruleset: RulesetDef, shot: PreviewShot): PixelFrame {
+        val art = content.art(ruleset.screen)
+        val frame = PixelFrame(art.screen.width, art.screen.height)
+        val sprite = art.pose(content.fallback(ruleset, shot.stage), shot.pose, 0)
+        val poop = poopRect(0, art).takeIf { shot.withPoop }
+        frame.draw(sprite, ((poop?.left ?: frame.width) - sprite.width) / 2, frame.height - sprite.height)
+        poop?.let { frame.draw(art.prop(POOP).first(), it.left, it.top) }
+        return frame
     }
 
     fun outline(s: PetState, darkest: Int): PixelFrame {

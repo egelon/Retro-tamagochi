@@ -108,8 +108,10 @@ class PetMenu(private val model: PetViewModel, private val navigator: Navigator)
         PixelRow(ui.game.text("ui:pause")) { navigator.open(Route.ConfirmPause) },
     )
 
-    fun kinds(ui: PetUi): List<PixelRow> = ui.game.content.rulesets.keys.map { id ->
-        PixelRow(ui.game.text(id)) { navigator.open(Route.PickName(id)) }
+    fun kinds(ui: PetUi): List<PixelRow> = ui.game.content.rulesets.values.groupBy { it.screen }.map { (screen, pets) ->
+        PixelRow(ui.game.text(screen)) {
+            navigator.open(pets.singleOrNull()?.let { Route.PickName(it.id) } ?: Route.PickPet(screen))
+        }
     }
 
     fun names(ui: PetUi, rulesetId: String): List<PixelRow> = ui.game.content.names.map { name ->

@@ -40,6 +40,7 @@ import com.egelon.digitalpet.shared.ui.PetUi
 import com.egelon.digitalpet.shared.ui.PetViewModel
 import com.egelon.digitalpet.shared.ui.Route
 import com.egelon.digitalpet.shared.ui.game.GameScreen
+import com.egelon.digitalpet.shared.ui.pet.PetPicker
 import com.egelon.digitalpet.shared.ui.rememberNavigator
 import com.egelon.digitalpet.shared.ui.retro.RetroScreen
 
@@ -126,6 +127,7 @@ private fun RoutePane(route: Route, ui: PetUi, model: PetViewModel, navigator: N
             GameScreen(model, ui, onLeave = navigator::home)
         }
         Route.Status -> StatusPane(ui)
+        is Route.PickPet -> PetPicker(route, ui, navigator)
         else -> MenuPane(route, ui, model, navigator)
     }
 }

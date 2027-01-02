@@ -120,6 +120,10 @@ class PhoneScreensTest {
         }
         shoot("$prefix-vivid-home")
         if (fold != null) nothingTouches(fold)
+        navigator.open(Route.PickPet("pocket:color"))
+        shoot("$prefix-pick-pet")
+        if (fold != null) nothingTouches(fold)
+        navigator.home()
     }
 
     private fun nothingTouches(fold: IntRect) {

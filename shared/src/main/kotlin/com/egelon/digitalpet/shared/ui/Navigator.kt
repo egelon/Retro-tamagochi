@@ -59,6 +59,9 @@ sealed interface Route {
     data object PickKind : Route
 
     @Serializable
+    data class PickPet(val screenId: String) : Route
+
+    @Serializable
     data class PickName(val rulesetId: String) : Route
 }
 

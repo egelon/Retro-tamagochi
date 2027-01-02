@@ -102,7 +102,7 @@ fun MenuScreen(
                 navigator.open(Route.PickKind)
             }
         }
-        Route.Home, Route.Status, is Route.Play -> Unit
+        Route.Home, Route.Status, is Route.Play, is Route.PickPet -> Unit
     }
 }
 

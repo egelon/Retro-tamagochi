@@ -10,6 +10,7 @@ import com.egelon.digitalpet.core.model.PetState
 import com.egelon.digitalpet.core.model.Stage
 import com.egelon.digitalpet.core.pixel.HomeView
 import com.egelon.digitalpet.core.pixel.PixelFrame
+import com.egelon.digitalpet.core.pixel.PreviewShot
 import com.egelon.digitalpet.core.pixel.SceneRenderer
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -95,6 +96,15 @@ class GoldenFrames {
                 listOf(0L, 5_250L).map { time -> "$name $time" to view.picture(state, time).frame.toText(colors) } +
                     ("$name with bubble" to view.picture(state, 0, withBubble = true).frame.toText(colors))
             } + ("outline" to view.outline(child, colors - 1).toText(colors)),
+        )
+    }
+
+    @Test
+    fun previews() = content.rulesets.values.forEach { ruleset ->
+        val colors = content.screens.getValue(ruleset.screen).colors
+        golden(
+            "previews/${ruleset.id.replace(':', '-')}",
+            PreviewShot.entries.map { it.name to HomeView(content).preview(ruleset, it).toText(colors) },
         )
     }
 

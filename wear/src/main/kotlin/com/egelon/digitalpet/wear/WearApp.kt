@@ -36,6 +36,7 @@ import com.egelon.digitalpet.shared.ui.PetUi
 import com.egelon.digitalpet.shared.ui.PetViewModel
 import com.egelon.digitalpet.shared.ui.Route
 import com.egelon.digitalpet.shared.ui.WelcomeScreen
+import com.egelon.digitalpet.shared.ui.pet.PetPicker
 import com.egelon.digitalpet.shared.ui.rememberNavigator
 import com.egelon.digitalpet.shared.ui.retro.RetroScreen
 
@@ -83,6 +84,7 @@ private fun Screen(route: Route, ui: PetUi, model: PetViewModel, navigator: Navi
         Route.Home -> EdgeSwipe(onLeave) { Home(ui, model, navigator) }
         Route.Status -> StatusPager(ui)
         is Route.Play -> GamePage(route, ui, model, navigator)
+        is Route.PickPet -> PetPicker(route, ui, navigator) { turnsBySteps(enabled = true, it) }
         else -> {
             val list = rememberLazyListState()
             MenuScreen(route, ui, model, navigator, list, Modifier.turnsWith(list))

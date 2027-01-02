@@ -336,6 +336,7 @@ class Validator(private val content: Content, private val catalog: Catalog = Cat
         }
         content.games.keys.forEach { english(it, "games/${ContentLoader.fileName(it)}/game.json", "$.id") }
         if (content.games.isNotEmpty()) english("group:${CareGroup.GAMES}", "strings/en.json", "$")
+        content.rulesets.values.map { it.screen }.distinct().forEach { english(it, "screens/${ContentLoader.fileName(it)}.json", "$.id") }
         content.looks.keys.forEach { english(it, "looks/${ContentLoader.fileName(it)}.json", "$.id") }
         content.strings.forEach { (language, texts) ->
             texts.forEach { (key, text) ->
